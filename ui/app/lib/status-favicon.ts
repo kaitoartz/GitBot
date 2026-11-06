@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { beep, systemNotify, type NotifyKind } from "./notify-sound";
 
 // Tab alerts for bot status: swaps <link rel="icon"> hrefs to pre-made
 // notification SVGs (mascot + colored dot) and sets a standout title
@@ -69,11 +70,19 @@ function settleTitle(status: Status) {
 }
 
 /** Drive tab alerts from the chat's live signal. Restores everything on
- *  unmount or return to idle. */
-export function useStatusFavicon(signal: FaviconSignal) {
+ *  unmount or return to idle. `label` names the bot in sound/toast context. */
+export function useStatusFavicon(signal: FaviconSignal, label?: string) {
   const [doneUntil, setDoneUntil] = useState(0);
   const prev = useRef<FaviconSignal>(signal);
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const labelRef = useRef(label);
+  labelRef.current = label;
+
+  function notify(kind: NotifyKind) {
+    beep(kind);
+    const who = labelRef.current ? `${labelRef.current}: ` : "";
+    systemNotify(kind, `${who}${kind === "done" ? "terminó su turno" : kind === "attention" ? "espera tu aprobación" : "el turno falló"}`);
+  }
 
   useEffect(() => {
     const last = prev.current;
@@ -83,6 +92,11 @@ export function useStatusFavicon(signal: FaviconSignal) {
       if (doneTimer.current) clearTimeout(doneTimer.current);
       doneTimer.current = setTimeout(() => setDoneUntil(0), DONE_MS + 50);
     }
+    // Sound + toast ride the same transitions: a finished turn and an
+    // awaiting permission notify while the tab is hidden; errors on arrival.
+    if (signal === "idle" && last === "working") notify("done");
+    if (signal === "attention" && last !== "attention") notify("attention");
+    if (signal === "error" && last !== "error") notify("error");
     return () => {
       if (doneTimer.current) {
         clearTimeout(doneTimer.current);

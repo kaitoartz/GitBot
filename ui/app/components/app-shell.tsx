@@ -41,8 +41,10 @@ import {
   createBot,
   deleteThread,
   getBots,
+  getRuns,
   getSessionStatus,
   getThreads,
+  type BotRun,
 } from "../lib/api";
 import { getAvatarPref, setAvatarPref, resolveAvatar, defaultMascotFor, type AvatarPref } from "../lib/avatar-prefs";
 import type { Bot, ThreadFull } from "../lib/gitbot";
@@ -95,6 +97,10 @@ export default function V2() {
   const [threadByBot, setThreadByBot] = useState<Record<string, string>>({});
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [botActivity, setBotActivity] = useState<string | null>(null);
+  // Bots with a turn in flight, keyed by bot id. The chat only reports the bot
+  // whose thread is open, so every other row read "Idle" while it was actually
+  // working; this is the server's own answer for all of them.
+  const [runs, setRuns] = useState<Record<string, BotRun>>({});
   const [modal, setModal] = useState<Modal>(null);
   const [learnMore, setLearnMore] = useState<LearnMoreKind | null>(null);
   const learnMoreTriggerRef = useRef<HTMLElement | null>(null);
@@ -240,6 +246,30 @@ export default function V2() {
     if (threadSearchOpen) threadSearchRef.current?.focus({ preventScroll: true });
   }, [threadSearchOpen]);
 
+  // Which bots are working right now. One in-memory read on the server, and the
+  // only way a row can show real time while its own chat is not the open one.
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      getRuns()
+        .then(({ runs }) => {
+          if (!alive) return;
+          const next: Record<string, BotRun> = {};
+          for (const run of runs) next[run.botId] = run;
+          setRuns(next);
+        })
+        .catch(() => {
+          // The rail is decoration: a failed poll must not raise an error.
+        });
+    };
+    load();
+    const timer = setInterval(load, 3000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     const entries = [
       [botsHeaderRef.current, setBotsHeaderHeight],
@@ -272,6 +302,7 @@ export default function V2() {
   function shortActivity(a: string | null): string | null {
     if (!a) return null;
     if (a === "Thinking…") return "Thinking";
+    if (a === "Retrying…") return "Retrying";
     if (a === "Waiting for your approval…") return "Waiting";
     const m = a.match(/^Running (.+?)…$/);
     if (m) {
@@ -291,6 +322,29 @@ export default function V2() {
     return "Working";
   }
   const activeLabel = bot ? shortActivity(botActivity) : null;
+  /**
+   * The rail label for one bot. The open chat speaks first (it is the live
+   * stream, and knows which tool is running); every other bot gets the
+   * server's snapshot, so a bot left in the background still shows that it is
+   * working instead of claiming to be idle.
+   */
+  function railLabel(botId: string): string | null {
+    const run = runs[botId];
+    const base =
+      botId === bot?.id && activeLabel
+        ? activeLabel
+        : shortActivity(run?.activity ?? null);
+    // A turn's age on the label: the difference between "alive and slow" and
+    // "dead" — the single most asked question about a long-running bot.
+    if (base && run?.startedAt && typeof run.startedAt === "number") {
+      const secs = Math.max(0, Math.round((Date.now() - run.startedAt) / 1000));
+      if (secs >= 60) {
+        const m = Math.floor(secs / 60);
+        return `${base} · ${m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}m`}`;
+      }
+    }
+    return base;
+  }
   const setupRequired = !!bot && needsSetup(bot);
   const setupThread = threads.find((t) => t.kind === "setup") ?? null;
   const workThreads = threads.filter((t) => t.kind !== "setup");
@@ -939,11 +993,13 @@ export default function V2() {
                   {visibleBots.map((b, i) => {
                     const setupPending = needsSetup(b);
                     const mirrored = !setupPending && b.id === mirroredEmptyBotId;
+                    const run = runs[b.id];
+                    const label = railLabel(b.id);
                     return (
                       <div className="bot-row-wrap" key={b.id}>
                         <button
                           type="button"
-                          className={`${b.id === bot?.id ? "bot-row selected" : "bot-row"}${b.id === bot?.id && activeLabel ? " live" : ""}${setupPending ? " needs-setup" : ""}${searchText ? "" : " msg-in"}`}
+                          className={`${b.id === bot?.id ? "bot-row selected" : "bot-row"}${label ? " live" : ""}${setupPending ? " needs-setup" : ""}${searchText ? "" : " msg-in"}`}
                           onClick={() => botRowClick(b)}
                           onMouseEnter={() => setHoverId(b.id)}
                           onMouseLeave={() => setHoverId((prev) => (prev === b.id ? null : prev))}
@@ -956,7 +1012,11 @@ export default function V2() {
                             <BotFace
                               mascot={avatarFor(b.id).mascot}
                               size={44}
-                              activity={!setupPending && b.id === bot?.id ? chatMascotActivity(botActivity) : undefined}
+                              activity={
+                                setupPending
+                                  ? undefined
+                                  : chatMascotActivity(b.id === bot?.id ? botActivity : run?.activity ?? null)
+                              }
                               color={avatarFor(b.id).color}
                               cheer={!setupPending && !mirrored && (hoverId === b.id)}
                               follow={mirrored}
@@ -971,8 +1031,8 @@ export default function V2() {
                             <b>{b.name}</b>
                             <small>
                               <i aria-hidden="true" />
-                              {b.id === bot?.id && activeLabel
-                                ? activeLabel
+                              {label
+                                ? label
                                 : setupPending
                                   ? pausedSetupIds[b.id]
                                     ? "Setup pending"

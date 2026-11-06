@@ -217,6 +217,23 @@ Cada fase = estado usable y demostrable, `npm run check` verde, con guion de ace
 
 > **No confundir con la "Fase 5 (opcional)" del [MASTERPLAN.md](MASTERPLAN.md):** aquella es el orquestador que delega a otros bots (subagentes durable). Esta Fase 5 del routing plan es la evolución del catálogo de grupos: source-driven en vez de ids manuales. Ambas pueden coexistir.
 
+### Fase 5B — Perfiles curados (sub-provider × costo)
+
+**Estado: implementada** (`subProviders` en `GroupSource` y `CatalogFilter`, `catalogBreakdown` en `src/model-catalog.ts`, `upsertProfileGroup`/`profileName` en `src/routing.ts`, `POST /routing-groups/profiles` y `GET /models/catalog/subproviders` en `src/bot-routes.ts`, chips de lane en `ui/app/components/routing-group-editor.tsx`, `ui/app/components/routing-profiles-dialog.tsx`).
+
+- **Problema que resuelve:** `rg_todos` cubre "todos", pero como grupo de failover es malo: 330 ids de 21 carriles distintos. Un solo 429 en el primero no dice nada del resto, y el orden del catálogo no es orden de calidad. "Curar perfiles" = partir ese universo en grupos chicos y homogéneos, sin volver a escribir ids a mano.
+- **Eje 1 — carril interno (`subProviders`):** el catálogo de Magpie namespacea por upstream (`auto/…`, `alibabacloud/…`, `qwen/…`). `GroupSource.subProviders` filtra por primer segmento exacto (case-insensitive). Es más barato y más legible que una regex `include`.
+- **Eje 2 — costo (`onlyFree`):** ya existía; ahora es el segundo eje de los perfiles (`free` vs `all`).
+- **`GET /models/catalog/subproviders`:** devuelve el catálogo vivo agrupado por carril con `total`/`free`/`sample`. Es lo que hace usable la curación: "auto: 51 (6 free)" en vez de una lista plana.
+- **`POST /routing-groups/profiles`:** crea un grupo dinámico por carril × tier en una llamada, desde el catálogo vivo. Es **idempotente**: mismo nombre + provider + carril + tier se re-sincroniza (`updated`), no se duplica. Devuelve `skipped` con el motivo (`no_models` cuando el carril no tiene free). `exclude` por defecto `pre-mock` — los `pre-mock_*` son placeholders del gateway y fueron justo los ids que rompían el grupo "todos" escrito a mano.
+- **UI:** chips de carril en el editor de grupos dinámicos (con conteo y preview "los filtros matchean N de M modelos") y diálogo **Curated profiles** en la pestaña Model del bot: elegís tiers + carriles, el botón dice cuántos grupos va a crear, y los grupos existentes se re-sincronizan.
+- **Perfiles creados en esta máquina** (bot A sigue en `rg_todos` como red de seguridad): `Magpie auto · free` (6), `Magpie auto · all` (51), `Magpie alibabacloud · all` (67), `Magpie qwen · all` (23), `Magpie openrouter · free` (3), `Magpie openrouter · all` (24), `Magpie commandcode · all` (24), `Magpie nvidia · all` (18). El carril `dsh-free-inseguro-prompts-no-privados` queda fuera a propósito: es carril público/anónimo.
+- **Aceptación:** `GET /models/catalog/subproviders` lista los carriles con sus conteos; crear perfiles para `qwen` × `free/all` crea 1 grupo (`free` se skipea con `no_models`) y repetir la llamada devuelve `created: 0, updated: 1`; los grupos creados aparecen en el selector del bot y el startup-refresh los re-sincroniza como cualquier dinámico.
+
+**Perfiles por rol (datos, no código).** Encima de los perfiles por carril hay grupos estáticos ordenados por calidad, uno por rol del equipo de la Fase 5 (MASTERPLAN): `Rol · orquestador` (8), `Rol · coder` (7), `Rol · docs` (7), `Rol · qa` (6), `Rol · diseño` (6). El orden es failover y expresa calidad: docs arranca por flash-lite y termina en free; orquestador arranca por el frontier con más contexto; coder arranca por modelos code-tuned. Asignados a los bots `oa-orquestador`, `oa-coder`, `oa-docs`, `oa-qa`, `oa-designer` y al bot existente "Orquestador Caveman". `rg_todos` sigue como red de seguridad del bot "A".
+
+> **Hallazgo (importante para las fases siguientes):** `/v1/models` de Magpie lista ids que **OpenCode rechaza** con `Model not found` — el carril `commandcode` entero (24 ids, incluidos `claude-opus-5-5` y `gpt-5.3-codex`) está en el catálogo pero no es ruteable, y `GET /models/capabilities` ya lo delata con `known:false`. La validación de grupos (Fase 3) sólo mira el catálogo, así que un grupo dinámico puede poblarse con ids que fallan el primer turno y se arreglan recién por failover (`model` → rota). Los perfiles por rol se armaron filtrando por `known:true`.
+
 ---
 
 ## 5. Riesgos y decisiones abiertas

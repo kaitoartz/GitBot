@@ -51,6 +51,8 @@ gitbot start
 | `npm run build:cli` | sólo el CLI a `dist/` |
 | `npm run build:ui` | build de `ui/` (Next.js, export estático) y copia a `dist/ui` |
 | `npm run dev` | corre `src/index.ts` con `tsx`, sin build (server directo) |
+| `npm run deploy` | copia `dist/` local → paquete global (`npm root -g`), para cuando el global es una **copia** real del publicado (no un junction). Reiniciar server después |
+| `npm run release` | `build` + `deploy` en uno |
 
 ### UI sola (hot reload)
 
@@ -157,7 +159,16 @@ C:\Users\<user>\AppData\Roaming\npm\node_modules\@gitbot-hq\gitbot
   → junction → D:\Proyects\GitBot
 ```
 
-Verificar:
+Como es una **junction**, el server global lee directamente el `dist/` de este
+clone. En esa configuración, para ver cambios de `src/`/`ui/` basta
+`npm run build` + reiniciar el server (el `npm run deploy` es no-op: copiaría
+`dist/` sobre sí mismo).
+
+En una instalación normal del paquete publicado (`npm install -g @gitbot-hq/gitbot`)
+el global **sí es una copia** separada, y ahí `npm run deploy` (o `npm run release`)
+es obligatorio para subir tus ediciones locales al server que corre.
+
+Verificar si es junction o copia:
 
 ```bash
 where.exe gitbot
@@ -189,7 +200,9 @@ npm link
 | `EADDRINUSE` en 3000 | `gitbot start -p 4000` |
 | El agente no aparece en el menú | CLI no instalado o sin login (`opencode auth login`), reiniciar `gitbot` |
 | Un turno no responde y los eventos no llegan | drift CLI ↔ SDK (R0): comparar `opencode --version`, revisar logs del server |
-| Cambios en `src/` no se reflejan | estás corriendo `dist/`, no `tsx` → `npm run build` |
+| Cambios en `src/` no se reflejan | el server corre `dist/` → `npm run build` + reiniciar. Si el global es copia del publicado (no junction), además `npm run deploy` |
+| Un turno se queda en "Retry" y no pasa al siguiente modelo del grupo | un error 403/400 de **crédito agotado** (`out of credit`, `credits consumed`, `student plan`, `add balance`) se clasificaba `auth`, no `quota`, así que el grupo no rotaba. `classifyError` (`src/routing.ts`) ahora lo reconoce como `quota` y rota. Si un proveedor agotado persiste, es cuota real del gateway, no bug |
+| Editar un grupo y guardar da `Budget for "X" is not in this group` aunque saqué X | budget-entry colgada de un modelo ya fuera del grupo. `normalizeBudgets` (`src/bot-routes.ts`) ahora **dropea** esas entries en vez de errar, así sacar un modelo limpia su budget al guardar |
 
 ---
 

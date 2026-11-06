@@ -45,6 +45,26 @@ export interface Bot {
   permissionMode: "ask-permissions" | "auto-approve" | "plan";
   allowedTools?: string[];
   disallowedTools?: string[];
+  /**
+   * Skills this bot may use, as ids from `src/skills.ts` (`<source>:<name>`).
+   * Only the index rides in the system prompt; the agent reads the SKILL.md
+   * when a task matches it. Undefined means "no skills", exactly as before.
+   */
+  skills?: string[];
+  /**
+   * Sampling temperature for this bot, carried over from its agent definition
+   * (a QA agent runs cold, a coder runs warmer). OpenCode only: it is the one
+   * harness that takes a temperature per agent.
+   */
+  temperature?: number;
+  /**
+   * Tool switches from the agent definition, OpenCode's shape
+   * (`{ write: false, edit: false }`). Applied on top of `allowedTools`, so a
+   * read-only agent stays read-only without relying on the model to comply.
+   */
+  tools?: Record<string, boolean>;
+  /** The `~/.config/opencode/agent` file this bot was imported from, for re-import. */
+  agentSource?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -147,6 +167,10 @@ export function createBot(input: NewBot): Bot {
     permissionMode: input.permissionMode ?? "ask-permissions",
     allowedTools: input.allowedTools,
     disallowedTools: input.disallowedTools,
+    skills: input.skills,
+    temperature: input.temperature,
+    tools: input.tools,
+    agentSource: input.agentSource,
     createdAt: ts,
     updatedAt: ts,
   };

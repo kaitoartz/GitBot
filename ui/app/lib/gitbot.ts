@@ -22,6 +22,14 @@ export type Bot = {
   repoPath?: string;
   allowedTools?: string[];
   disallowedTools?: string[];
+  /** Skill ids (`<source>:<name>`) whose index rides in the bot's system prompt. */
+  skills?: string[];
+  /** Sampling temperature carried over from the bot's agent definition. */
+  temperature?: number;
+  /** Tool switches from the agent definition, OpenCode's shape. */
+  tools?: Record<string, boolean>;
+  /** The `~/.config/opencode/agent` file this bot was imported from. */
+  agentSource?: string;
   setupStatus?: string;
   setupThreadId?: string;
 };
@@ -70,6 +78,8 @@ export type HistoryBlock = {
 export type HistoryMsg = {
   /** OpenCode message id, used to rewind to this user message. */
   id?: string;
+  /** Wall-clock ms of the message (OpenCode time.updated/created), for stamps. */
+  time?: number;
   role: string;
   content: HistoryBlock[];
 };

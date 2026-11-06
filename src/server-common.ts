@@ -315,13 +315,37 @@ export interface SessionStore {
   /** The provider/model actually in use, when it differs from `model` (a group ref). */
   activeModel?: string;
   /** Body pieces of the current turn, kept so a quota error can re-prompt on the next model. */
-  turnRequest?: { parts: any[]; variant?: string; mode?: string; system?: string; tools?: Record<string, boolean> };
+  turnRequest?: { parts: any[]; variant?: string; mode?: string; system?: string; tools?: Record<string, boolean>; agent?: string };
   /** True once the assistant produced text this turn: a late error must not re-prompt in that case. */
   turnHadOutput?: boolean;
   /** Guards against two terminal error events racing each other. */
   failoverInFlight?: boolean;
   /** Last cumulative token total seen per assistant message, for ledger deltas. */
   ledgerTotals?: Map<string, number>;
+  /**
+   * OpenCode's own retry state for the running turn, as it reports it over
+   * `session.status`. `since` is when this particular streak began: a retry
+   * that never ends is what used to leave a turn spinning forever.
+   */
+  retry?: { attempt: number; message: string; since: number };
+  /**
+   * Epoch ms until which `idle` events are ignored. Breaking a retry loop means
+   * aborting the session, and that abort emits its own idle — closing the turn
+   * on it would report "done" for a reply that was never written.
+   */
+  recoverUntil?: number;
+  /**
+   * Assistant messages whose `error` GitBot already acted on. `message.updated`
+   * repeats for every part of a message, so the same failure would otherwise be
+   * handled — and the routing group rotated — once per update.
+   */
+  handledErrorMsgIds?: Set<string>;
+  /**
+   * The sentence the current turn is doing ("Thinking…", "Running Bash…").
+   * Kept server-side so the bot rail can show every bot's real state, not just
+   * the one whose chat happens to be open.
+   */
+  activity?: string;
 }
 
 /** The parts of a bot that shape the agent run. Mirrors fields on Bot in bot-store. */
@@ -335,6 +359,15 @@ export interface BotPreset {
   setupInstructions?: string;
   /** True while this run is the machine-preparation run rather than the bot's job. */
   setup?: boolean;
+  /**
+   * The bot's skills, already resolved against the thread's repo. Only the
+   * index reaches the prompt: name, description and the path to read.
+   */
+  skills?: { name: string; description: string; path: string; missing?: boolean }[];
+  /** Sampling temperature, applied on harnesses that take one (OpenCode). */
+  temperature?: number;
+  /** Tool switches in OpenCode's shape, applied on top of the allow-list. */
+  tools?: Record<string, boolean>;
 }
 
 export const sessions = new Map<string, SessionStore>();
@@ -434,10 +467,41 @@ export function scheduleCleanup(_store: SessionStore): void {
 }
 
 export function emitEvent(store: SessionStore, type: string, data: Record<string, unknown>): void {
+  // One place records what the turn is doing, so a client that is not looking
+  // at this bot still knows it is working (see `GET /runs`).
+  const sentence = activitySentence(type, data);
+  if (sentence === null) store.activity = undefined;
+  else if (sentence !== undefined) store.activity = sentence;
+
   const seq = ++store.seq;
   const event: StoredEvent = { seq, type, ...data };
   store.events.push(event);
   store.emitter.emit("event", event);
+}
+
+/**
+ * Turns an event into the one-word-plus-object sentence the rail shows, or
+ * `undefined` when the event says nothing about activity. Terminal events clear
+ * it. Unknown statuses are left alone so a status GitBot does not model cannot
+ * silently make a working bot look idle.
+ */
+function activitySentence(type: string, data: Record<string, unknown>): string | null | undefined {
+  if (type === "done" || type === "error") return null;
+  if (type === "status") {
+    if (data.status === "thinking") return "Thinking…";
+    if (data.status === "retry") return "Retrying…";
+    return undefined;
+  }
+  if (type === "permission_request") return "Waiting for your approval…";
+  if (type === "tool_use") {
+    const raw = typeof data.tool_name === "string" ? data.tool_name.trim() : "";
+    if (!raw) return "Working…";
+    // OpenCode reports lowercase ids ("bash"); the rail maps on capitalised
+    // tool names, so normalise here rather than teaching every client both.
+    return `Running ${raw.charAt(0).toUpperCase()}${raw.slice(1)}…`;
+  }
+  if (type === "assistant") return "Thinking…";
+  return undefined;
 }
 
 

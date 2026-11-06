@@ -25,6 +25,11 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build:ui",
     "dev": "tsx src/index.ts",
+    "catalog": "node scripts/magpie-catalog.mjs --probe",
+    "deploy": "node scripts/deploy.mjs",
+    "release": "npm run build && npm run deploy",
+    "team": "node scripts/gitbot-team.mjs --preset scripts/presets/team-webapp.json",
+    "team:apply": "node scripts/gitbot-team.mjs --preset scripts/presets/team-webapp.json --apply",
     "postinstall": "node scripts/postinstall.mjs || exit 0",
     "prepublishOnly": "npm run build"
   },

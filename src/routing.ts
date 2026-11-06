@@ -48,6 +48,12 @@ export interface RoutingGroup {
 export interface GroupSource {
   /** Provider id whose /v1/models feeds the group, e.g. "magpie". */
   provider: string;
+  /**
+   * Keep only models from these gateway sub-providers (the first path segment
+   * of the catalog id: `auto`, `alibabacloud`, `qwen`, …). This is how "all
+   * models" gets split into smaller, same-family groups.
+   */
+  subProviders?: string[];
   /** Keep only catalog ids matching this regex (case-insensitive). */
   include?: string;
   /** Drop catalog ids matching this regex (case-insensitive). */
@@ -86,6 +92,7 @@ export function createRoutingGroup(input: NewRoutingGroup): RoutingGroup {
     matchers: input.matchers,
     shortRetryMinutes: input.shortRetryMinutes,
     source: input.source,
+    sourceStatus: input.sourceStatus,
     createdAt: ts,
     updatedAt: ts,
   };
@@ -181,6 +188,85 @@ export async function refreshAllDynamicGroups(): Promise<{ refreshed: number; fa
   return { refreshed, failed, skipped: 0 };
 }
 
+// --- Curated profiles -----------------------------------------------------
+//
+// "All models" is a useful safety net but a terrible failover group: 300+ ids
+// from every lane. A profile is the same dynamic mechanism narrowed to one
+// sub-provider lane and one cost tier (`free` or `all`), created in bulk from
+// the live catalog so nobody has to hand-write ids.
+
+/** One curated group: a provider lane plus a cost tier. */
+export interface ProfileSpec {
+  provider: string;
+  /** Sub-provider id from the catalog, e.g. "auto". Empty means the whole provider. */
+  subProvider?: string;
+  /** Keep only free models (default true: free is the safe default here). */
+  freeOnly?: boolean;
+  include?: string;
+  exclude?: string;
+  /** Prepended to the generated name, e.g. "Magpie ". */
+  namePrefix?: string;
+}
+
+/** Human name for a profile, used both for creation and for the upsert match. */
+export function profileName(spec: ProfileSpec): string {
+  const tier = spec.freeOnly === false ? "all" : "free";
+  const lane = spec.subProvider?.trim() || "every model";
+  const prefix = spec.namePrefix?.trim() ? `${spec.namePrefix.trim()} ` : "";
+  return `${prefix}${lane} · ${tier}`;
+}
+
+/**
+ * Creates the group for a profile, or updates it in place when a group with the
+ * same provider + lane + tier already exists. Returns the group, or the reason
+ * it was skipped (catalog unreachable, or no model matched the filters).
+ */
+export async function upsertProfileGroup(
+  spec: ProfileSpec,
+): Promise<{ group?: RoutingGroup; created?: boolean; reason?: string; error?: string }> {
+  const provider = spec.provider.trim();
+  if (!provider) return { reason: "provider_required" };
+
+  const source: GroupSource = { provider };
+  const lane = spec.subProvider?.trim();
+  if (lane) source.subProviders = [lane];
+  if (spec.include?.trim()) source.include = spec.include.trim();
+  if (spec.exclude?.trim()) source.exclude = spec.exclude.trim();
+  if (spec.freeOnly !== false) source.onlyFree = true;
+
+  const { refs, error } = await catalogModelRefs(provider, source);
+  if (error) return { error, reason: "catalog_unavailable" };
+  if (!refs.length) return { reason: "no_models" };
+
+  const name = profileName(spec);
+  const existing = readCollection<RoutingGroup>(GROUPS_FILE).find(
+    (g) =>
+      g.name === name &&
+      !!g.source &&
+      g.source.provider === provider &&
+      (g.source.subProviders?.[0] ?? "").toLowerCase() === (lane ?? "").toLowerCase() &&
+      !!g.source.onlyFree === (spec.freeOnly !== false),
+  );
+
+  if (existing) {
+    const updated = updateRoutingGroup(existing.id, {
+      models: refs,
+      source,
+      sourceStatus: { at: now(), count: refs.length },
+    });
+    return { group: updated, created: false };
+  }
+
+  const group = createRoutingGroup({
+    name,
+    models: refs,
+    onError: "rotate",
+    source,
+    sourceStatus: { at: now(), count: refs.length },
+  });
+  return { group, created: true };
+}
+
 // --- Resolution -----------------------------------------------------------
 
 export function isGroupRef(model: string | undefined): boolean {
@@ -272,11 +358,36 @@ export function classifyError(
   }
   if (
     status === 429 ||
-    /rate limit|too many requests|quota|insufficient[_ ]?(?:credits|balance|funds)|usage limit|capacity/.test(text)
+    // "No active free usage is available on this account. Add balance or buy a
+    // plan" arrives as a 400, which would otherwise be classified `fatal` and
+    // end the turn on the first paid-only provider of a group. "out of credit"
+    // is the same wall from a different gateway wording — without it the turn
+    // dies on the first exhausted provider instead of rotating to the next.
+    // `(?:\S+ )?` covers "You are out of AntSeed credits", where the brand name
+    // sits between "out of" and "credits".
+    /rate limit|too many requests|quota|insufficient[_ ]?(?:credits|balance|funds)|out of (?:\S+ )?credits?|credits? consumed|credits? (?:exhausted|depleted)|student plan|usage limit|capacity|no active (?:free )?usage|add balance|buy a plan|free-plan trial/.test(text)
   ) {
     return "quota";
   }
-  if (status === 401 || status === 403 || /unauthorized|invalid (?:api )?key|no auth/.test(text)) {
+  if (/unauthorized|invalid (?:api )?key|no auth/.test(text)) {
+    return "auth";
+  }
+  // A dead *route*: the gateway knows the model, but this account/plan cannot
+  // use it. Real Magpie wordings and statuses —403 permission_error
+  // ("Access to model denied", "not available on the Workers Free plan"),
+  // 400 Arrearage ("Access denied… overdue-payment"), 400 ("not allowed for
+  // user type"), 410 ("end of life"). Checked before the 401/403 status
+  // because those statuses carry these exact messages here: classifying them
+  // as `auth` froze the group on the first dead entry and the turn never
+  // reached the working models after it. 401 stays auth — that one really is
+  // the credentials.
+  if (
+    (status ?? 0) !== 401 &&
+    /access to model denied|access denied|is not available|not allowed for user type|model not exist|end of life|entity was not found/.test(text)
+  ) {
+    return "model";
+  }
+  if (status === 401 || status === 403) {
     return "auth";
   }
   // Provider-side breakage (dead endpoint, gateway error, timeout): the model
@@ -287,9 +398,17 @@ export function classifyError(
   }
   // A model the provider does not know (stale catalog, renamed id) or a prompt
   // that no longer fits: the next entry may well work, so it rotates.
+  //
+  // The last two patterns are the ones a dead *client* produces rather than a
+  // dead model ("This client is no longer supported for Gemini Code Assist…",
+  // "please migrate to…"). They were classified `unknown`, which does not
+  // rotate, so a group would sit on a route that can never answer while
+  // OpenCode retried it forever. Retrying cannot fix a retired client, so the
+  // group has to move on.
   if (
     status === 404 ||
-    /knows no model|model (?:not found|does not exist)|invalid model|unsupported model|context length|token limit exceeded/.test(text)
+    status === 410 ||
+    /knows no model|model (?:not found|does not exist)|invalid model|unsupported model|context length|token limit exceeded|no longer supported|please migrate|unsupported client/.test(text)
   ) {
     return "model";
   }

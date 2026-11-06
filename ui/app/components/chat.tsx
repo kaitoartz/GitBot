@@ -20,6 +20,8 @@ import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 import { PaperclipIcon } from "@animateicons/react/lucide/paperclip-icon";
 import { FolderIcon } from "@animateicons/react/lucide/folder-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
+import { BellIcon } from "@animateicons/react/lucide/bell-icon";
+import { BellOffIcon } from "@animateicons/react/lucide/bell-off-icon";
 
 import { Children, Fragment, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
@@ -70,7 +72,8 @@ import type { AvatarPref } from "../lib/avatar-prefs";
 import { useMascotPointerFollow } from "../lib/use-mascot-pointer-follow";
 import { useScrollEdge } from "../lib/use-scroll-edge";
 import { useStatusFavicon } from "../lib/status-favicon";
-import { groupTools, toolSummary, type ToolChip } from "../lib/tool-ui";
+import { isMuted, setMuted, requestNotifyPermission } from "../lib/notify-sound";
+import { groupTools, normalizeToolChip, toolSummary, type ToolChip } from "../lib/tool-ui";
 import { parseMarketplaceListing, type MarketplaceListing } from "../lib/marketplace-publish";
 import { presentSetupText, readSetupNeedsInput } from "../lib/setup";
 import RunSummary, { ActionRow } from "./run-summary";
@@ -154,12 +157,32 @@ type Msg = {
   segs: Seg[];
   attachments?: FileChip[];
   retryPrompt?: string;
+  /** Wall-clock ms of the message, for the time stamp. Absent on old turns. */
+  time?: number;
   /** End-of-turn receipt (client-side overlay, see below). */
   summary?: { secs: number; stopped: boolean };
 };
 
 let seq = 0;
 const nid = () => `m${Date.now()}-${seq++}`;
+
+/** "14:32" for today, "3 nov, 14:32" when the message is from another day. */
+function msgTimeLabel(ms: number): string {
+  const d = new Date(ms);
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return hm;
+  return `${d.getDate()} ${["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"][d.getMonth()]}, ${hm}`;
+}
+
+/** Bare approval words a user types while a permission banner waits: the
+ *  message answers the approvals instead of queuing as a prompt. */
+const APPROVE_MESSAGE_RE =
+  /^\s*(?:approve\s*all|allow\s*all|approve|allow|aprueba\s*todo|aprobar\s*todo|aprueba|aprobar|s[ií]|yes|ok)[.!\s]*$/i;
 
 // History blocks → ordered segments. Non-text, non-tool blocks are
 // skipped, and so is the harness-injected context dump (e.g.
@@ -192,7 +215,8 @@ function flatten(
     else segs.push({ kind: "text", text });
   };
   const pushTool = (name: string, input: unknown, extra?: Pick<ToolChip, "id" | "subagent">) => {
-    const chip: ToolChip = { name, input, ...extra };
+    const normalized = normalizeToolChip(name, input);
+    const chip: ToolChip = { ...normalized, ...extra };
     const last = segs[segs.length - 1];
     if (last && last.kind === "tools") last.tools.push(chip);
     else segs.push({ kind: "tools", tools: [chip] });
@@ -1025,6 +1049,7 @@ export default function Chat({
                 role,
                 segs: [],
                 ...(m.id ? { sourceId: m.id } : {}),
+                ...(m.time ? { time: m.time } : {}),
               };
               out.push(fresh);
               return fresh;
@@ -1105,7 +1130,7 @@ export default function Chat({
       const sid = thread.sdkSessionId;
       const tid = thread.id;
       getSessionStatus(sid)
-        .then(({ streaming }) => {
+        .then(({ streaming, turnStartedAt }) => {
           if (!streaming || threadRef.current !== tid) return;
           return getPendingPermissions(sid)
             .catch(() => ({ pending: [] as string[] }))
@@ -1117,6 +1142,9 @@ export default function Chat({
               turnActiveRef.current = true;
               setStreaming(true);
               setActivity("Thinking…");
+              // Keep the elapsed clock honest: the turn began before this
+              // chat was (re)opened.
+              turnStart.current = turnStartedAt ?? Date.now();
               openStream(sid);
               // The running turn may be in a mode picked earlier (or from
               // another tab); mirror it so the menu and cards tell the truth.
@@ -1187,6 +1215,16 @@ export default function Chat({
   // Unverdict permission requests outrank everything — the bot is
   // waiting on the user.
   const awaitingApproval = perms.some((p) => p.verdict === undefined);
+  // Notification mute (sound + Windows toast), persisted per browser.
+  const [notifyMuted, setNotifyMuted] = useState(() => isMuted());
+  function toggleNotifyMute() {
+    const next = !notifyMuted;
+    setNotifyMuted(next);
+    setMuted(next);
+    // Unmuting is a user gesture: the right moment to ask for toast
+    // permission, so the first turn already notifies properly.
+    if (!next) void requestNotifyPermission();
+  }
   useStatusFavicon(
     awaitingApproval
       ? "attention"
@@ -1195,6 +1233,7 @@ export default function Chat({
         : streaming
           ? "working"
           : "idle",
+    botName,
   );
 
   // Typewriter: reveal the live bubble a few chars at a time.
@@ -1289,7 +1328,11 @@ export default function Chat({
     }
   }
 
-  function appendLiveTool(chip: ToolChip) {
+  function appendLiveTool(rawChip: ToolChip) {
+    // Same vocabulary as history: live chips arrive with mixed key shapes
+    // ("file_path" vs "path"), and the run card's file chips read `path`.
+    const normalized = normalizeToolChip(rawChip.name, rawChip.input);
+    const chip: ToolChip = { ...rawChip, ...normalized };
     pendingTools.current.push(chip);
     setLive((prev) => {
       if (!prev) return prev;
@@ -1490,6 +1533,9 @@ export default function Chat({
       const d = data(ev);
       if (d.status === "thinking") setActivity("Thinking…");
       else if (d.status === "tool") setActivity(`Running ${d.tool_name || "tool"}…`);
+      // The provider failed the request and OpenCode is waiting to try it
+      // again. Saying so beats a "Thinking…" that never resolves.
+      else if (d.status === "retry") setActivity("Retrying…");
       else if (d.status === "tool_summary" && d.summary) setActivity(String(d.summary));
     });
     es.addEventListener("permission_request", (ev) => {
@@ -1845,8 +1891,16 @@ export default function Chat({
   }, [routingGroupId]);
 
   useEffect(() => {
-    setRoutingIndex(thread?.routing?.index ?? 0);
-  }, [thread?.id, thread?.routing?.index]);
+    // Mirror the server's groupStartIndex: a thread's saved index only counts
+    // for the group it was saved against. After the bot's model edit points at
+    // a different group (or no group), the badge starts at entry 0, not at a
+    // stale index from the previous group.
+    setRoutingIndex(
+      thread?.routing && routingGroupId && thread.routing.groupId === routingGroupId
+        ? thread.routing.index
+        : 0,
+    );
+  }, [thread?.id, thread?.routing?.groupId, thread?.routing?.index, routingGroupId]);
 
   // The clip is only honest for OpenCode + a model that declares vision/PDF.
   useEffect(() => {
@@ -1875,6 +1929,23 @@ export default function Chat({
   async function sendPrompt(prompt: string) {
     const pending = attachmentsRef.current;
     if (!thread || (!prompt.trim() && pending.length === 0)) return;
+    // A bare "approve"/"aprueba todo" while the bot waits on approvals
+    // answers them instead of queuing as a prompt — otherwise the message
+    // parks in the queue, nothing approves, and the turn hangs forever.
+    const waiting = perms.filter((p) => p.verdict === undefined);
+    if (waiting.length && streaming && APPROVE_MESSAGE_RE.test(prompt)) {
+      for (const p of waiting) answerPerm(p, true);
+      setDraft("");
+      draftRef.current = "";
+      resetBox();
+      return;
+    }
+    if (waiting.length && streaming) {
+      // Anything else typed while an approval waits would silently queue
+      // behind a turn that cannot finish until the user answers.
+      setAttachError("El bot espera tu aprobación — respondé con los botones o escribí «approve».");
+      return;
+    }
     if (streaming || turnActiveRef.current) {
       // Queued messages are text-only; keeping the files here would silently
       // drop them on flush. Ask for the next message instead.
@@ -1998,6 +2069,7 @@ export default function Chat({
       {
         id: nid(),
         role: "user",
+        time: Date.now(),
         segs: prompt.trim() ? [{ kind: "text", text: prompt }] : [],
         ...(optimistic.length ? { attachments: optimistic } : {}),
       },
@@ -2106,14 +2178,37 @@ export default function Chat({
   }
 
   async function copyText(id: string, text: string) {
+    // The async Clipboard API needs a secure context AND document focus; over
+    // plain HTTP on a LAN IP (or a momentarily unfocused window) it is
+    // undefined or rejects. The textarea+execCommand fallback covers both.
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedId(id);
-      setCopyErrorId(null);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
     } catch {
-      setCopiedId(null);
-      setCopyErrorId(id);
+      ok = false;
     }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-1000px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ok = document.execCommand("copy");
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    setCopiedId(ok ? id : null);
+    setCopyErrorId(ok ? null : id);
     window.setTimeout(() => {
       setCopiedId((prev) => (prev === id ? null : prev));
       setCopyErrorId((prev) => (prev === id ? null : prev));
@@ -2401,6 +2496,7 @@ export default function Chat({
                     tools={m.segs.flatMap((s) => s.kind === "tools" ? s.tools : [])}
                     secs={m.summary?.secs}
                     stopped={m.summary?.stopped}
+                    repoPath={thread?.repoPath}
                   />
                 )}
               {m.role === "assistant" && m.id.startsWith("h") && (
@@ -2455,6 +2551,11 @@ export default function Chat({
                     <AnimatedActionIcon icon={HistoryIcon} size={15} aria-hidden="true" />
                   </button>
                 </span>
+              )}
+              {m.time != null && (
+                <time className="msg-time" dateTime={new Date(m.time).toISOString()}>
+                  {msgTimeLabel(m.time)}
+                </time>
               )}
             </article>
           ))}
@@ -2579,7 +2680,7 @@ export default function Chat({
         )}
         {activity && (
           <div className="thinking-row" style={{ color: botAvatar?.color }}>
-            <LoadingState label={activity} variant="Drive" />
+            <LoadingState label={activity} variant="Drive" since={turnStart.current || null} />
           </div>
         )}
       </section>
@@ -2940,6 +3041,16 @@ export default function Chat({
               aria-label={setup ? "Setup response" : "Message"}
             />
             <div className="composer-controls">
+            <button
+              type="button"
+              className={`composer-notify-toggle${notifyMuted ? " is-muted" : ""}`}
+              onClick={toggleNotifyMute}
+              title={notifyMuted ? "Notificaciones silenciadas — click para activar sonido y avisos de Windows" : "Notificaciones activas — click para silenciar"}
+              aria-label={notifyMuted ? "Activar notificaciones" : "Silenciar notificaciones"}
+              aria-pressed={!notifyMuted}
+            >
+              <AnimatedActionIcon icon={notifyMuted ? BellOffIcon : BellIcon} size={16} />
+            </button>
             {routingGroup && (
               <span
                 className="composer-routing-badge"

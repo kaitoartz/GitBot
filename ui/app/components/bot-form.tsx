@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { IconQuestionMark, IconPlus, IconSettings } from "@tabler/icons-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { IconQuestionMark, IconPlus, IconSettings, IconStack2, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { PanelBack, CloseButton } from "./panel-controls";
-import { createBot, deleteBot, getAgents, getRoutingGroups, patchBot, type BotInput, type RoutingGroup } from "../lib/api";
+import {
+  createBot,
+  deleteBot,
+  getAgents,
+  getAgentDefinitions,
+  getRoutingGroups,
+  getSkills,
+  importAgent,
+  patchBot,
+  type AgentDefinition,
+  type BotInput,
+  type RoutingGroup,
+  type SkillEntry,
+  type SkillRoot,
+} from "../lib/api";
 import RoutingGroupEditor from "./routing-group-editor";
+import ModelCombobox from "./model-combobox";
+import RoutingProfilesDialog from "./routing-profiles-dialog";
 import type { Bot } from "../lib/gitbot";
 import { getAvatarPref, resolveAvatar, defaultMascotFor, type AvatarMascot, type AvatarPref } from "../lib/avatar-prefs";
 import { bodies } from "./bot-maker/registry";
@@ -50,6 +66,17 @@ const AGENT_OPTIONS = [
   { id: "codex", label: "Codex" },
   { id: "opencode", label: "OpenCode" },
 ];
+
+/** What each skill root is called on screen. */
+const SOURCE_LABELS: Record<string, string> = {
+  magpie: "Magpie library",
+  repo: "This folder",
+  openagentic: "OpenAgentic",
+  "repo-claude": "Folder .claude",
+  agents: "~/.agents",
+  claude: "~/.claude",
+  opencode: "OpenCode",
+};
 
 function fallbackPref(id: string): AvatarPref {
   return {
@@ -105,9 +132,26 @@ export default function BotForm({
   const [setupInstructions, setSetupInstructions] = useState(bot ? bot.setupInstructions || "" : "");
   const [repoPath, setRepoPath] = useState(bot ? bot.repoPath || "" : "");
   const [model, setModel] = useState(bot ? bot.model || "" : "");
-  const [tab, setTab] = useState<"general" | "model" | "advanced">("general");
+  const [tab, setTab] = useState<"general" | "model" | "skills" | "advanced">("general");
+  const [skills, setSkills] = useState<string[]>(bot?.skills ?? []);
+  const [skillQuery, setSkillQuery] = useState("");
+  const [skillIndex, setSkillIndex] = useState<SkillEntry[] | null>(null);
+  const [skillRoots, setSkillRoots] = useState<SkillRoot[]>([]);
+  const [skillFolder, setSkillFolder] = useState<{ path: string; fromWorkspace: boolean }>({ path: "", fromWorkspace: false });
+  const [skillSource, setSkillSource] = useState<string>("all");
+  const [skillReload, setSkillReload] = useState(0);
+  // A blank field means "agent default", so temperature is held as text.
+  const [temperature, setTemperature] = useState(
+    bot && typeof bot.temperature === "number" ? String(bot.temperature) : "",
+  );
+  const [toolSwitches, setToolSwitches] = useState<Record<string, boolean>>(bot?.tools ?? {});
+  const [importOpen, setImportOpen] = useState(false);
+  const [defs, setDefs] = useState<AgentDefinition[] | null>(null);
+  const [defRepo, setDefRepo] = useState("");
+  const [importing, setImporting] = useState<string | null>(null);
   const [groups, setGroups] = useState<RoutingGroup[]>([]);
   const [groupEditor, setGroupEditor] = useState<{ group: RoutingGroup | null } | null>(null);
+  const [profilesOpen, setProfilesOpen] = useState(false);
   // New bots ask first: auto-approve is opt-in, never the default a
   // freshly imported or created bot runs tools with.
   const [permissionMode, setPermissionMode] = useState(
@@ -133,6 +177,7 @@ export default function BotForm({
   const initial = useRef({
     emoji, name, description, agent, instructions, setupInstructions,
     repoPath, model, permissionMode, allowedTools, mascot, color,
+    skills, temperature, toolSwitches,
   });
 
   useEffect(() => {
@@ -166,6 +211,84 @@ export default function BotForm({
   const selectedGroup = selectedGroupId ? groups.find((g) => g.id === selectedGroupId) : undefined;
   const modelMode = selectedGroupId ? "group" : model.trim() ? "custom" : "";
 
+  // The skills index for the folder this bot works in. With no folder set, the
+  // server answers for its own workspace — so a project's skills (an
+  // OpenAgentic module, a repo's `.agents`) show up without typing a path.
+  // Nothing is cached between calls: a skill Magpie installs is listed next time.
+  useEffect(() => {
+    let alive = true;
+    setSkillIndex(null);
+    getSkills(repoPath.trim() || undefined).then(
+      ({ skills: list, repoPath: used, fromWorkspace, roots }) => {
+        if (!alive) return;
+        setSkillIndex(list);
+        setSkillFolder({ path: used, fromWorkspace });
+        setSkillRoots(roots);
+      },
+      () => { if (alive) setSkillIndex([]); },
+    );
+    return () => { alive = false; };
+  }, [repoPath, skillReload]);
+
+  // The definitions reachable from this bot's folder — a workspace's project
+  // agents (OpenAgentic) plus the machine's OpenCode agents.
+  useEffect(() => {
+    if (!importOpen || defs) return;
+    let alive = true;
+    getAgentDefinitions(repoPath.trim() || undefined).then(
+      ({ agents, repoPath: used }) => {
+        if (!alive) return;
+        setDefs(agents);
+        setDefRepo(used);
+      },
+      () => { if (alive) setDefs([]); },
+    );
+    return () => { alive = false; };
+  }, [importOpen, defs, repoPath]);
+
+  const skillById = useMemo(
+    () => new Map((skillIndex ?? []).map((s) => [s.id, s])),
+    [skillIndex],
+  );
+  const skillView = useMemo(() => {
+    const inSource = (skillIndex ?? []).filter(
+      (s) => skillSource === "all" || s.source === skillSource,
+    );
+    const q = skillQuery.trim().toLowerCase();
+    const matches = inSource.filter(
+      (s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q),
+    );
+    // Chosen skills are listed first, so "what did I pick" needs no scrolling.
+    const chosen = skills
+      .map((id) => skillById.get(id))
+      .filter((s): s is SkillEntry => !!s);
+    const rest = matches.filter((s) => !skills.includes(s.id)).slice(0, 80);
+    return { chosen, rest, total: matches.length, inSource };
+  }, [skillIndex, skillQuery, skills, skillById, skillSource]);
+
+  const sourceCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const skill of skillIndex ?? []) counts.set(skill.source, (counts.get(skill.source) ?? 0) + 1);
+    return counts;
+  }, [skillIndex]);
+
+  function toggleSkill(id: string) {
+    setSkills((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
+  }
+
+  /** Takes every skill of the source on screen — all of OpenAgentic in one click. */
+  function addSourceSkills() {
+    setSkills((prev) => [...new Set([...prev, ...skillView.inSource.map((s) => s.id)])]);
+  }
+
+  function temperatureError(): string | null {
+    if (temperature.trim() === "") return null;
+    const value = Number(temperature);
+    if (!Number.isFinite(value)) return "Temperature must be a number.";
+    if (value < 0 || value > 2) return "Temperature must be between 0 and 2.";
+    return null;
+  }
+
   function isDirty(): boolean {
     const s = initial.current;
     return (
@@ -180,7 +303,10 @@ export default function BotForm({
       permissionMode !== s.permissionMode ||
       allowedTools !== s.allowedTools ||
       mascot !== s.mascot ||
-      color !== s.color
+      color !== s.color ||
+      skills.join("\u0000") !== s.skills.join("\u0000") ||
+      temperature !== s.temperature ||
+      JSON.stringify(toolSwitches) !== JSON.stringify(s.toolSwitches)
     );
   }
 
@@ -207,6 +333,14 @@ export default function BotForm({
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
+    // A typed id without a provider segment ("glm-5.3" instead of
+    // "magpie/glm-5.3") is the common slip; the default provider fixes it.
+    // A group reference ("group:<id>") is not a model id — never prefix it.
+    const rawModel = model.trim();
+    const modelRef =
+      rawModel && !rawModel.includes("/") && !rawModel.startsWith("group:")
+        ? `magpie/${rawModel}`
+        : rawModel;
     return {
       name: name.trim(),
       emoji: emoji.trim() || "🤖",
@@ -215,14 +349,23 @@ export default function BotForm({
       instructions,
       setupInstructions: setupInstructions.trim() || undefined,
       repoPath: repoPath.trim() || undefined,
-      model: model.trim() || undefined,
+      model: modelRef || null,
       permissionMode,
       allowedTools: tools.length ? tools : undefined,
+      skills,
+      temperature: temperature.trim() === "" ? null : Number(temperature),
+      tools: Object.keys(toolSwitches).length ? toolSwitches : null,
     };
   }
 
   function save() {
     if (!name.trim()) return;
+    const tempError = temperatureError();
+    if (tempError) {
+      setError(tempError);
+      setTab("advanced");
+      return;
+    }
     setBusy(true);
     setError(null);
     const pref = { mascot, color };
@@ -249,11 +392,52 @@ export default function BotForm({
     );
   }
 
+  /** Builds (or refreshes) this bot from an OpenCode agent definition. The
+   *  server keeps the mapping, so importing oa-qa twice updates one bot. */
+  function runImport(name: string) {
+    setImporting(name);
+    setError(null);
+    importAgent(name, repoPath.trim() || undefined).then(
+      (d) => {
+        setImporting(null);
+        setImportOpen(false);
+        onSaved(d.bot, { mascot, color });
+      },
+      (e) => {
+        setImporting(null);
+        setError(e instanceof Error ? e.message : "Import failed");
+      },
+    );
+  }
+
+  /** One skill in the picker: name, where it lives, and when to use it. */
+  function skillRow(skill: SkillEntry) {
+    const on = skills.includes(skill.id);
+    return (
+      <button
+        key={skill.id}
+        type="button"
+        role="option"
+        aria-selected={on}
+        className={on ? "skill-row selected" : "skill-row"}
+        onClick={() => toggleSkill(skill.id)}
+      >
+        <span className="skill-name">{skill.name}</span>
+        <span className="skill-source">{skill.origin ?? skill.source}</span>
+        {skill.description && <span className="skill-desc">{skill.description}</span>}
+      </button>
+    );
+  }
+
   /** Guard "Save": persist this bot, then hand the fresh record to the
-   *  pending sidebar switch. */
-  function guardSave() {
+   *  pending sidebar switch. */  function guardSave() {
     if (!name.trim()) {
       setError("Name your bot before saving.");
+      return;
+    }
+    const tempError = temperatureError();
+    if (tempError) {
+      setError(tempError);
       return;
     }
     if (!editing && (installed === null || agentMissing)) {
@@ -400,6 +584,7 @@ export default function BotForm({
           {([
             ["general", "General"],
             ["model", "Model"],
+            ["skills", skills.length ? `Skills · ${skills.length}` : "Skills"],
             ["advanced", "Advanced"],
           ] as const).map(([id, label]) => (
             <button
@@ -454,6 +639,14 @@ export default function BotForm({
               })}
             </div>
             {agentMissing && <small className="field-warn">Not installed on this machine.</small>}
+            <div className="model-picker-actions">
+              <button type="button" className="btn-ghost" onClick={() => setImportOpen(true)}>
+                <IconDownload size={15} /> Import an agent…
+              </button>
+              {bot?.agentSource && (
+                <small className="field-warn">Imported from {bot.agentSource}.md</small>
+              )}
+            </div>
           </Field>
           <Field label="Instructions" tip="appended to the selected agent's system prompt">
             <textarea
@@ -506,6 +699,13 @@ export default function BotForm({
                   >
                     <IconPlus size={15} /> New
                   </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setProfilesOpen(true)}
+                  >
+                    <IconStack2 size={15} /> Profiles
+                  </button>
                 </>
               )}
             </div>
@@ -529,11 +729,11 @@ export default function BotForm({
               </div>
             ) : (
               <>
-                <input
+                <ModelCombobox
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="magpie/auto/glm-5.3-flash-free"
-                  aria-label="Single model"
+                  onChange={setModel}
+                  placeholder="Search the live catalog, or type provider/model"
+                  ariaLabel="Single model"
                 />
                 <div className="model-picker-actions">
                   <button
@@ -543,6 +743,13 @@ export default function BotForm({
                   >
                     <IconPlus size={15} /> New routing group
                   </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setProfilesOpen(true)}
+                  >
+                    <IconStack2 size={15} /> Curated profiles
+                  </button>
                   {groups.length === 0 && (
                     <small className="field-warn">No groups yet.</small>
                   )}
@@ -550,6 +757,97 @@ export default function BotForm({
               </>
             )}
           </Field>
+          </>
+        )}
+        {tab === "skills" && (
+          <>
+          <Field
+            label="Skills"
+            tip="procedures this bot may follow. Only the index (name, description, path) goes into its prompt — it reads the SKILL.md when a task matches"
+          >
+            <div className="skill-toolbar">
+              <input
+                value={skillQuery}
+                onChange={(e) => setSkillQuery(e.target.value)}
+                placeholder={skillIndex === null ? "Reading skill folders…" : `Search ${skillIndex.length} skills…`}
+                aria-label="Search skills"
+              />
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={skillIndex === null}
+                title="Read the folders again — a skill just installed in Magpie shows up here"
+                onClick={() => setSkillReload((n) => n + 1)}
+              >
+                <IconRefresh size={15} /> Refresh
+              </button>
+            </div>
+            <div className="skill-sources" role="tablist" aria-label="Skill sources">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={skillSource === "all"}
+                className={skillSource === "all" ? "skill-chip selected" : "skill-chip"}
+                onClick={() => setSkillSource("all")}
+              >
+                All · {skillIndex?.length ?? 0}
+              </button>
+              {skillRoots.map((root) => (
+                <button
+                  key={root.source}
+                  type="button"
+                  role="tab"
+                  aria-selected={skillSource === root.source}
+                  className={skillSource === root.source ? "skill-chip selected" : "skill-chip"}
+                  title={root.path}
+                  onClick={() => setSkillSource(root.source)}
+                >
+                  {SOURCE_LABELS[root.source] ?? root.source} · {sourceCounts.get(root.source) ?? 0}
+                </button>
+              ))}
+            </div>
+            <p className="skill-folder">
+              {skillFolder.fromWorkspace ? "Workspace" : "Folder"}: <code>{skillFolder.path}</code>
+              {skillFolder.fromWorkspace ? " — this bot has no folder of its own" : ""}
+            </p>
+            <div className="skill-list" role="listbox" aria-multiselectable="true" aria-label="Skills">
+              {skillView.chosen.length > 0 && (
+                <>
+                  <p className="skill-group">Selected</p>
+                  {skillView.chosen.map(skillRow)}
+                </>
+              )}
+              <p className="skill-group">
+                {skillQuery.trim() ? "Matches" : "Available"}
+                {skillIndex !== null ? ` · ${skillView.total}` : ""}
+              </p>
+              {skillIndex === null && <p className="skill-empty">Reading skill folders…</p>}
+              {skillIndex !== null && skillView.total === 0 && (
+                <p className="skill-empty">
+                  {skillQuery.trim() ? `No skill matches “${skillQuery}”.` : "No skills in this folder or on this machine."}
+                </p>
+              )}
+              {skillView.rest.map(skillRow)}
+              {skillIndex !== null &&
+                skillView.total > skillView.rest.length + skillView.chosen.length && (
+                  <p className="skill-empty">
+                    Showing the first {skillView.rest.length} — refine the search to see the rest.
+                  </p>
+                )}
+            </div>
+          </Field>
+          <div className="skill-footer">
+            <small className="field-warn">
+              {skills.length} selected · {skillIndex?.length ?? 0} available here. A skill is documentation,
+              not a permission: it cannot widen this bot&apos;s tools.
+            </small>
+            {skillSource !== "all" && skillView.inSource.length > 0 && (
+              <button type="button" className="btn-ghost" onClick={addSourceSkills}>
+                <IconPlus size={15} /> Add all {skillView.inSource.length} from{" "}
+                {SOURCE_LABELS[skillSource] ?? skillSource}
+              </button>
+            )}
+          </div>
           </>
         )}
         {tab === "advanced" && (
@@ -604,6 +902,52 @@ export default function BotForm({
               </small>
             )}
           </Field>
+          <Field
+            label="Temperature"
+            tip="how loose the model runs. Blank keeps the model default; OpenCode is the only agent that takes one"
+          >
+            <input
+              value={temperature}
+              onChange={(e) => setTemperature(e.target.value)}
+              inputMode="decimal"
+              placeholder="0.2"
+              aria-label="Temperature"
+            />
+            {agent !== "opencode" && temperature.trim() !== "" && (
+              <small className="field-warn">
+                Only OpenCode applies a temperature. This bot runs on {agent}, which uses its own default.
+              </small>
+            )}
+          </Field>
+          {Object.keys(toolSwitches).length > 0 && (
+            <Field
+              label="Tool switches"
+              tip="from the imported agent definition — these hold whether or not the model cooperates. Click one to flip it"
+            >
+              <div className="tool-switches">
+                {Object.entries(toolSwitches).map(([name, on]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={on}
+                    className={on ? "tool-chip on" : "tool-chip off"}
+                    onClick={() => setToolSwitches((prev) => ({ ...prev, [name]: !on }))}
+                  >
+                    {name}: {on ? "on" : "off"}
+                  </button>
+                ))}
+                <button type="button" className="btn-ghost" onClick={() => setToolSwitches({})}>
+                  Clear
+                </button>
+              </div>
+              {toolSwitches.write === false && toolSwitches.bash !== false && (
+                <small className="field-warn">
+                  Writing and editing are off, but a shell is still open: a bot can write through
+                  bash. Turn bash off too if it must not touch files at all.
+                </small>
+              )}
+            </Field>
+          )}
           </>
         )}
           {error && <p className="chat-error">{error}</p>}
@@ -634,6 +978,60 @@ export default function BotForm({
         </div>
       </div>
     </div>
+    {importOpen && (
+      <div
+        className="backdrop"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !importing) setImportOpen(false);
+        }}
+      >
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Import an agent">
+          <div className="modal-head">
+            <h2>Import an agent</h2>
+            <CloseButton disabled={!!importing} onClick={() => setImportOpen(false)} />
+          </div>
+          <p className="field-warn">
+            Definitions found in <code>{defRepo || "the workspace"}</code> and
+            ~/.config/opencode/agent. Instructions, description, temperature and tool rules come
+            along. Importing the same agent again updates the bot it made.
+          </p>
+          <div className="skill-list" role="listbox" aria-label="Agent definitions">
+            {defs === null && <p className="skill-empty">Reading agent definitions…</p>}
+            {defs?.length === 0 && <p className="skill-empty">No agent definitions found.</p>}
+            {defs?.map((d) => (
+              <button
+                key={d.name}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="skill-row"
+                disabled={!!importing}
+                onClick={() => runImport(d.name)}
+              >
+                <span className="skill-name">
+                  {d.name}
+                  {importing === d.name ? " · importing…" : ""}
+                </span>
+                <span className="skill-source">{SOURCE_LABELS[d.source] ?? d.source}</span>
+                {typeof d.temperature === "number" && (
+                  <span className="skill-source">temp {d.temperature}</span>
+                )}
+                {d.tools && (
+                  <span className="skill-source">
+                    {Object.entries(d.tools).map(([tool, on]) => `${tool}:${on ? "on" : "off"}`).join(" · ")}
+                  </span>
+                )}
+                {d.allowedTools && (
+                  <span className="skill-source">{d.allowedTools.length} tools allowed</span>
+                )}
+                {d.description && <span className="skill-desc">{d.description}</span>}
+              </button>
+            ))}
+          </div>
+          {error && <p className="chat-error">{error}</p>}
+        </div>
+      </div>
+    )}
     {groupEditor && (
       <RoutingGroupEditor
         group={groupEditor.group}
@@ -652,6 +1050,18 @@ export default function BotForm({
           setGroups((prev) => prev.filter((g) => g.id !== id));
           if (selectedGroupId === id) setModel("");
           setGroupEditor(null);
+        }}
+      />
+    )}
+    {profilesOpen && (
+      <RoutingProfilesDialog
+        onClose={() => setProfilesOpen(false)}
+        onCreated={(created) => {
+          setGroups((prev) => {
+            const byId = new Map(prev.map((g) => [g.id, g]));
+            for (const group of created) byId.set(group.id, group);
+            return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+          });
         }}
       />
     )}

@@ -6,6 +6,7 @@ import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { IconBolt } from "@tabler/icons-react";
+import DiffViewer from "./diff-viewer";
 import {
   extractChangedFiles,
   groupAllTools,
@@ -85,13 +86,17 @@ export default function RunSummary({
   tools,
   secs,
   stopped,
+  repoPath,
 }: {
   tools: ToolChip[];
   secs?: number;
   stopped?: boolean;
+  /** Repo the turn ran in — the diff viewer reads its working tree. */
+  repoPath?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
+  const [diffOpen, setDiffOpen] = useState(false);
   // Hover preview: the tool calls behind a file, flipped above/below to
   // fit. Rendered in a body portal so reply transforms can't trap it.
   // (Diff lines slot into this same preview when the backend provides
@@ -174,9 +179,10 @@ export default function RunSummary({
                     className="file-chip"
                     style={{ animationDelay: `${i * 80}ms` }}
                     aria-expanded={preview?.file === f}
-                    aria-label={`Calls behind ${f}`}
+                    aria-label={`Diff de ${f}`}
                     onFocus={openPreview(f)}
                     onBlur={closePreview(f)}
+                    onClick={() => setDiffOpen(true)}
                   >
                     <span>{f}</span>
                   </button>
@@ -186,6 +192,9 @@ export default function RunSummary({
           )}
         </div>
       </div>
+      {diffOpen && (
+        <DiffViewer files={files} repoPath={repoPath} onClose={() => setDiffOpen(false)} />
+      )}
       {preview && typeof document !== "undefined" &&
         createPortal(
           <div

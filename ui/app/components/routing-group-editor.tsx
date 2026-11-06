@@ -9,15 +9,18 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { CloseButton } from "./panel-controls";
+import ModelCombobox from "./model-combobox";
 import {
   ApiError,
   createRoutingGroup,
   deleteRoutingGroup,
+  getCatalogSubProviders,
   getModelCatalog,
   patchRoutingGroup,
   refreshRoutingGroup,
   resetRoutingGroup,
   type CatalogModel,
+  type CatalogSubProvider,
   type GroupSource,
   type RoutingGroup,
 } from "../lib/api";
@@ -50,6 +53,8 @@ export default function RoutingGroupEditor({
   // on save, refresh, and at startup. The editor hides the manual list then.
   const [dynamic, setDynamic] = useState<boolean>(!!group?.source);
   const [srcProvider, setSrcProvider] = useState<string>(group?.source?.provider ?? "magpie");
+  const [srcLanes, setSrcLanes] = useState<string[]>(group?.source?.subProviders ?? []);
+  const [lanes, setLanes] = useState<CatalogSubProvider[]>([]);
   const [srcInclude, setSrcInclude] = useState<string>(group?.source?.include ?? "");
   const [srcExclude, setSrcExclude] = useState<string>(group?.source?.exclude ?? "");
   const [srcOnlyFree, setSrcOnlyFree] = useState<boolean>(!!group?.source?.onlyFree);
@@ -57,8 +62,6 @@ export default function RoutingGroupEditor({
   const [catalogSource, setCatalogSource] = useState<string>("");
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [pick, setPick] = useState("");
-  const [manual, setManual] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,32 +81,58 @@ export default function RoutingGroupEditor({
         setCatalogError(err instanceof Error ? err.message : "Catalog unavailable");
       },
     );
+    getCatalogSubProviders("magpie").then(
+      (res) => {
+        if (alive) setLanes(res.subProviders.filter((l) => l.id !== "(root)"));
+      },
+      () => {
+        // Lane chips are a convenience: no breakdown, no chips, manual filters
+        // still work.
+      },
+    );
     return () => {
       alive = false;
     };
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    return q ? catalog.filter((m) => m.id.toLowerCase().includes(q)) : catalog;
-  }, [catalog, filter]);
+  // Mirrors the server's filters so the editor can say "→ 12 models" before
+  // saving, instead of the user discovering the count after a round trip.
+  const dynamicPreview = useMemo(() => {
+    let ids = catalog.map((m) => m.id);
+    if (srcLanes.length) {
+      const wanted = new Set(srcLanes.map((l) => l.toLowerCase()));
+      ids = ids.filter((id) => {
+        const slash = id.indexOf("/");
+        return wanted.has((slash > 0 ? id.slice(0, slash) : "").toLowerCase());
+      });
+    }
+    if (srcOnlyFree) ids = ids.filter((id) => /(^|\/)free|:free$|\/free\b/i.test(id));
+    const safe = (p: string) => {
+      try {
+        return p.trim() ? new RegExp(p, "i") : null;
+      } catch {
+        return null;
+      }
+    };
+    const inc = safe(srcInclude);
+    if (inc) ids = ids.filter((id) => inc.test(id));
+    const exc = safe(srcExclude);
+    if (exc) ids = ids.filter((id) => !exc.test(id));
+    return ids.length;
+  }, [catalog, srcLanes, srcOnlyFree, srcInclude, srcExclude]);
 
   function addRef(ref: string) {
-    const clean = ref.trim();
+    let clean = ref.trim();
     if (!clean) return;
+    // A typed id without a provider segment ("glm-5.3") gets the default
+    // provider, so the common slip does not have to be redone by hand.
+    if (!clean.includes("/") && !clean.startsWith("group:")) clean = `magpie/${clean}`;
     if (models.includes(clean)) {
       setError(`${clean} is already in this group`);
       return;
     }
     setError(null);
     setModels((prev) => [...prev, clean]);
-  }
-
-  function addPicked() {
-    const ref = pick || filtered[0]?.ref;
-    if (!ref) return;
-    addRef(ref);
-    setPick("");
   }
 
   function move(index: number, delta: number) {
@@ -138,10 +167,17 @@ export default function RoutingGroupEditor({
     const provider = srcProvider.trim();
     if (!provider) return null;
     const src: GroupSource = { provider };
+    if (srcLanes.length) src.subProviders = srcLanes;
     if (srcInclude.trim()) src.include = srcInclude.trim();
     if (srcExclude.trim()) src.exclude = srcExclude.trim();
     if (srcOnlyFree) src.onlyFree = true;
     return src;
+  }
+
+  function toggleLane(id: string) {
+    setSrcLanes((prev) =>
+      prev.includes(id) ? prev.filter((l) => l !== id) : [...prev, id],
+    );
   }
 
   function save() {
@@ -363,6 +399,36 @@ export default function RoutingGroupEditor({
                   disabled={busy}
                 />
               </div>
+              {lanes.length > 0 && (
+                <div className="routing-lanes">
+                  <p className="routing-dynamic-hint">
+                    Gateway lanes — leave empty to use every model. Pick one or
+                    two to keep the group small and same-family.
+                  </p>
+                  <div className="routing-lane-chips">
+                    {lanes.map((lane) => {
+                      const on = srcLanes.includes(lane.id);
+                      return (
+                        <button
+                          key={lane.id}
+                          type="button"
+                          className={`routing-lane-chip${on ? " is-on" : ""}`}
+                          disabled={busy}
+                          aria-pressed={on}
+                          title={lane.sample.join(", ")}
+                          onClick={() => toggleLane(lane.id)}
+                        >
+                          {lane.id}
+                          <small>
+                            {lane.total}
+                            {lane.free > 0 ? ` · ${lane.free} free` : ""}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="routing-add-row">
                 <label className="routing-dynamic-mini">
                   <input
@@ -373,8 +439,7 @@ export default function RoutingGroupEditor({
                   />{" "}
                   Only free models
                 </label>
-                {group?.sourceStatus && (
-                  <span className="routing-dynamic-status">
+                {group?.sourceStatus && (                  <span className="routing-dynamic-status">
                     {group.sourceStatus.error ? (
                       <>last refresh failed: {group.sourceStatus.error}</>
                     ) : (
@@ -411,6 +476,16 @@ export default function RoutingGroupEditor({
                 ? `${models.length} models pulled from the catalog. Save to re-sync, or uncheck the box to edit the list by hand.`
                 : "No snapshot yet. Save to pull the list from the catalog."}
             </p>
+            {catalog.length > 0 && (
+              <small
+                className={
+                  dynamicPreview === 0 ? "field-warn" : "routing-dynamic-status"
+                }
+              >
+                Current filters match {dynamicPreview} of {catalog.length} live
+                models.
+              </small>
+            )}
           </div>
         ) : (
           <div className="field">
@@ -483,61 +558,33 @@ export default function RoutingGroupEditor({
         {!dynamic && (
           <div className="routing-add">
             <p className="routing-add-title">
-              Add from Magpie
+              Add a model
               <span>{sourceLabel}</span>
             </p>
             <div className="routing-add-row">
-              <input
+              <ModelCombobox
                 value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                placeholder="Filter models…"
-                aria-label="Filter model catalog"
+                onChange={setFilter}
+                onPick={(ref) => {
+                  addRef(ref);
+                  setFilter("");
+                }}
+                placeholder="Search the live catalog, or type provider/model"
+                ariaLabel="Add model to the group"
               />
-              <select
-                value={pick}
-                onChange={(event) => setPick(event.target.value)}
-                aria-label="Model catalog"
-                disabled={!filtered.length}
-              >
-                {filtered.length === 0 ? (
-                  <option value="">No matches</option>
-                ) : (
-                  filtered.map((model) => (
-                    <option key={model.ref} value={model.ref}>
-                      {model.id}
-                    </option>
-                  ))
-                )}
-              </select>
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busy || !filtered.length}
-                onClick={addPicked}
+                disabled={busy || !filter.trim()}
+                onClick={() => {
+                  addRef(filter);
+                  setFilter("");
+                }}
               >
                 <IconPlus size={15} /> Add
               </button>
             </div>
             {catalogError && <small className="field-warn">Catalog: {catalogError}</small>}
-            <div className="routing-add-row">
-              <input
-                value={manual}
-                onChange={(event) => setManual(event.target.value)}
-                placeholder="or type provider/model"
-                aria-label="Manual model reference"
-              />
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={busy || !manual.trim()}
-                onClick={() => {
-                  addRef(manual);
-                  setManual("");
-                }}
-              >
-                Add
-              </button>
-            </div>
           </div>
         )}
 

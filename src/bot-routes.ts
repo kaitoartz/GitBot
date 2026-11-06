@@ -35,9 +35,11 @@ import {
   unrevertSession as unrevertOpencodeSession,
 } from "./start-opencode";
 import { buildSessionReport, loadHistoricalUsage, isSeeded, liveMessageIdsOf, getModelInfo } from "./usage";
-import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, type GroupSource } from "./routing";
+import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, upsertProfileGroup, type GroupSource } from "./routing";
 import { getSpentToday, resetModels } from "./routing-ledger";
-import { getProviderCatalog, unknownModelRefs, catalogModelRefs } from "./model-catalog";
+import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown } from "./model-catalog";
+import { listSkills, listSkillRoots } from "./skills";
+import { listAgentDefinitions, readAgentDefinition, isAgentName, removeGitbotAgent, writeGitbotAgent } from "./agent-defs";
 
 /**
  * REST surface for the bot hub: bots, their threads, and a thread's messages.
@@ -120,6 +122,17 @@ export async function handleBotRoutes(
     return true;
   }
 
+  // GET /models/catalog/subproviders?provider=magpie — the live catalog split
+  // by gateway lane (auto/, alibabacloud/, qwen/, …) with free counts. This is
+  // what the profile picker reads: "auto: 51 models (12 free)" beats a flat
+  // list of 330 ids.
+  if (method === "GET" && path === "/models/catalog/subproviders") {
+    const provider = (query.provider ?? "magpie").trim() || "magpie";
+    const breakdown = await catalogBreakdown(provider);
+    jsonOk(res, breakdown);
+    return true;
+  }
+
   // --- Routing groups ---
 
   // GET /routing-groups — definitions plus today's spend per model, so a
@@ -183,6 +196,80 @@ export async function handleBotRoutes(
       source: src.source,
     });
     jsonOk(res, { group });
+    return true;
+  }
+
+  // POST /routing-groups/profiles — create (or re-sync) one dynamic group per
+  // sub-provider lane and cost tier, in a single call. Body:
+  //   { provider?, subProviders?: string[], tiers?: ("free"|"all")[],
+  //     include?, exclude?, namePrefix? }
+  // Omitted `subProviders` means every lane in the live catalog. Existing
+  // profiles with the same provider + lane + tier are updated, not duplicated,
+  // so pressing the button twice is harmless.
+  if (method === "POST" && path === "/routing-groups/profiles") {
+    const body = await readBody(req);
+    const provider = typeof body.provider === "string" && body.provider.trim()
+      ? body.provider.trim()
+      : "magpie";
+    const breakdown = await catalogBreakdown(provider);
+    if (breakdown.error && !breakdown.total) {
+      jsonError(res, 502, `Could not read catalog for "${provider}": ${breakdown.error}`);
+      return true;
+    }
+
+    const requested = Array.isArray(body.subProviders)
+      ? body.subProviders.filter((s: unknown): s is string => typeof s === "string" && !!s.trim()).map((s: string) => s.trim())
+      : [];
+    const lanes = requested.length
+      ? requested
+      : breakdown.subProviders.filter((b) => b.id !== "(root)").map((b) => b.id);
+    if (!lanes.length) { jsonError(res, 400, "No sub-providers to build profiles from"); return true; }
+
+    const rawTiers = Array.isArray(body.tiers) ? body.tiers : [];
+    const tiers: ("free" | "all")[] = rawTiers.length
+      ? (rawTiers.filter((t: unknown) => t === "free" || t === "all") as ("free" | "all")[])
+      : ["free"];
+    if (!tiers.length) { jsonError(res, 400, 'tiers must contain "free" and/or "all"'); return true; }
+
+    const include = typeof body.include === "string" ? body.include : undefined;
+    // Mock gateway placeholders (`pre-mock_*`) are not real models and were the
+    // ids that broke the hand-written "all models" group. Profiles skip them by
+    // default; pass `exclude: ""` to keep everything.
+    const DEFAULT_PROFILE_EXCLUDE = "pre-mock";
+    const exclude =
+      typeof body.exclude === "string"
+        ? body.exclude.trim() || undefined
+        : DEFAULT_PROFILE_EXCLUDE;
+    const namePrefix = typeof body.namePrefix === "string" ? body.namePrefix : undefined;
+
+    const groups: unknown[] = [];
+    const skipped: { subProvider: string; tier: string; reason: string }[] = [];
+    let created = 0;
+    let updated = 0;
+    for (const lane of lanes) {
+      for (const tier of tiers) {
+        const result = await upsertProfileGroup({
+          provider,
+          subProvider: lane,
+          freeOnly: tier === "free",
+          include,
+          exclude,
+          namePrefix,
+        });
+        if (result.group) {
+          groups.push(result.group);
+          if (result.created) created += 1;
+          else updated += 1;
+        } else {
+          skipped.push({
+            subProvider: lane,
+            tier,
+            reason: result.error ? `catalog: ${result.error}` : result.reason ?? "skipped",
+          });
+        }
+      }
+    }
+    jsonOk(res, { provider, groups, created, updated, skipped });
     return true;
   }
 
@@ -254,7 +341,9 @@ export async function handleBotRoutes(
 
       // A `source` patch re-pulls the models from the provider's catalog, so
       // the editor can switch a group between static and dynamic, or narrow a
-      // dynamic group's filters. `source: null` clears it (back to static).
+      // dynamic group's filters. `source: null` clears it (back to static) and
+      // keeps the current snapshot unless `models` is sent in the same PATCH.
+      let sourceOwnsModels = false;
       if (body.source !== undefined) {
         const src = normalizeSource(body.source);
         if (src.error) { jsonError(res, 400, src.error); return true; }
@@ -270,11 +359,13 @@ export async function handleBotRoutes(
           }
           patch.models = refs;
           patch.source = src.source;
+          sourceOwnsModels = true;
         } else {
           // Clearing source keeps the current snapshot as a static list.
           patch.source = undefined;
         }
-      } else if (body.models !== undefined) {
+      }
+      if (!sourceOwnsModels && body.models !== undefined) {
         let models = group.models;
         const parsed = normalizeModels(body.models);
         if (parsed.error) { jsonError(res, 400, parsed.error); return true; }
@@ -332,6 +423,44 @@ export async function handleBotRoutes(
     }
   }
 
+  // --- Skills ---
+
+  // GET /skills?repoPath= — the skills index for one folder. Names, one-line
+  // descriptions and the SKILL.md path; never the body. A bot stores ids from
+  // here and the prompt prints this index, so the agent can open what it needs.
+  //
+  // With no repoPath it falls back to the folder the server was started in.
+  // `gitbot start` runs inside a workspace, and that workspace's skills — an
+  // OpenAgentic module, a repo's own `.agents` — are exactly the ones a user
+  // expects to see without having to type a path. `roots` says where each list
+  // came from, so the UI can show "Magpie 112 · OpenAgentic 72".
+  if (method === "GET" && path === "/skills") {
+    const requested = query.repoPath?.trim();
+    const repoPath = requested || workspaceCwd;
+    jsonOk(res, {
+      skills: listSkills(repoPath),
+      repoPath,
+      fromWorkspace: !requested,
+      roots: listSkillRoots(repoPath).filter((root) => root.exists),
+    });
+    return true;
+  }
+
+  // GET /agents/definitions?repoPath= — the agent definitions reachable from
+  // here, ready to import: a workspace's project agents (OpenAgentic) first,
+  // then the machine's OpenCode agents. The body is left out: the picker only
+  // needs enough to choose. No repoPath means the folder the server runs in.
+  if (method === "GET" && path === "/agents/definitions") {
+    const requested = query.repoPath?.trim();
+    const repoPath = requested || workspaceCwd;
+    const agents = listAgentDefinitions(repoPath).map(({ instructions: body, ...rest }) => ({
+      ...rest,
+      instructionLines: body ? body.split(/\r?\n/).length : 0,
+    }));
+    jsonOk(res, { agents, repoPath, fromWorkspace: !requested });
+    return true;
+  }
+
   // --- Bots ---
 
   if (path === "/bots") {
@@ -349,13 +478,91 @@ export async function handleBotRoutes(
         jsonError(res, 400, `agent must be one of: ${BOT_AGENTS.join(", ")}`);
         return true;
       }
-      const bot = createBot({ ...body, name: body.name.trim() });
+      const clean = cleanBotFields(body);
+      if (clean.error) { jsonError(res, 400, clean.error); return true; }
+      const bot = createBot({ ...body, ...clean.patch, name: body.name.trim() });
       // A bot that states what it needs from a machine gets its setup thread the
       // moment it lands here, whether it was made here or imported.
       const setupThread = ensureSetupThread(bot.id, workspaceCwd);
       jsonOk(res, { bot: getBot(bot.id) ?? bot, setupThread });
       return true;
     }
+  }
+
+  // POST /bots/import-agent — build a bot out of an OpenCode agent definition.
+  // The point is fidelity: `oa-qa` declares `write: false` / `edit: false` and
+  // `temperature: 0.2`, and those survive the trip. Re-importing the same agent
+  // updates the bot it made the first time instead of creating a twin.
+  if (method === "POST" && path === "/bots/import-agent") {
+    const body = await readBody(req);
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (!name) { jsonError(res, 400, "name is required"); return true; }
+    if (!isAgentName(name)) { jsonError(res, 400, `Not an agent name: ${name}`); return true; }
+    // A project agent (OpenAgentic) is not global: it is found through the
+    // workspace, which is the folder the server was started in unless told
+    // otherwise.
+    const repoPath = typeof body.repoPath === "string" && body.repoPath.trim()
+      ? body.repoPath.trim()
+      : workspaceCwd;
+    const def = readAgentDefinition(name, repoPath);
+    if (!def) {
+      jsonError(res, 404, `No agent definition named "${name}" in ${repoPath} or ~/.config/opencode/agent`, {
+        available: listAgentDefinitions(repoPath).map((a) => a.name),
+      });
+      return true;
+    }
+    if (!def.instructions.trim()) {
+      jsonError(res, 400, `${name}.md has no instructions below its frontmatter`);
+      return true;
+    }
+
+    const bots = listBots();
+    const existing =
+      bots.find((b) => b.agentSource === name) ??
+      bots.find((b) => b.name.toLowerCase() === name.toLowerCase());
+
+    // The model an agent declares is a Magpie lane id; a bot that already
+    // routes through a group keeps its group. Only a new bot takes the model.
+    const patch: Partial<Bot> = {
+      description: def.description || existing?.description || "",
+      instructions: def.instructions,
+      temperature: def.temperature,
+      tools: def.tools,
+      // A Claude-style definition lists the tools the agent may use; that is an
+      // allow-list here, and it is left alone when the definition has none.
+      ...(def.allowedTools ? { allowedTools: def.allowedTools } : {}),
+      agentSource: name,
+      ...(existing
+        ? {}
+        : {
+            name,
+            agent: isBotAgent(body.agent) ? body.agent : "opencode",
+            ...(def.model ? { model: def.model } : {}),
+          }),
+    };
+
+    const bot = existing ? updateBot(existing.id, patch) : createBot({ ...patch, name });
+    if (!bot) { jsonError(res, 500, "Could not save the imported bot"); return true; }
+    if (typeof bot.temperature === "number") {
+      writeGitbotAgent(bot.id, { label: bot.name, temperature: bot.temperature, tools: bot.tools });
+    }
+    const setupThread = ensureSetupThread(bot.id, workspaceCwd);
+    jsonOk(res, {
+      bot: getBot(bot.id) ?? bot,
+      setupThread,
+      imported: {
+        name,
+        created: !existing,
+        description: def.description,
+        temperature: def.temperature,
+        tools: def.tools,
+        allowedTools: def.allowedTools,
+        model: def.model,
+        path: def.path,
+        source: def.source,
+      },
+    });
+    return true;
   }
 
   // POST /bots/:id/setup — the manual controls beside the automatic run.
@@ -392,8 +599,17 @@ export async function handleBotRoutes(
         jsonError(res, 400, `agent must be one of: ${BOT_AGENTS.join(", ")}`);
         return true;
       }
-      const bot = updateBot(botId, body as Partial<Bot>);
+      const clean = cleanBotFields(body);
+      if (clean.error) { jsonError(res, 400, clean.error); return true; }
+      const bot = updateBot(botId, { ...(body as Partial<Bot>), ...clean.patch });
       if (!bot) { jsonError(res, 404, "Bot not found"); return true; }
+      // The agent file follows the temperature: written when there is one, gone
+      // when there is not. Written here so it is ready before the next OpenCode start.
+      if (typeof bot.temperature === "number") {
+        writeGitbotAgent(bot.id, { label: bot.name, temperature: bot.temperature, tools: bot.tools });
+      } else {
+        removeGitbotAgent(bot.id);
+      }
       // Setup instructions can arrive on an edit, not just at creation.
       const setupThread = ensureSetupThread(bot.id, workspaceCwd);
       jsonOk(res, { bot: getBot(bot.id) ?? bot, setupThread });
@@ -401,6 +617,8 @@ export async function handleBotRoutes(
     }
     if (method === "DELETE") {
       if (!deleteBot(botId)) { jsonError(res, 404, "Bot not found"); return true; }
+      // The agent file is the bot's temperature; it goes with the bot.
+      removeGitbotAgent(botId);
       jsonOk(res, { deleted: true });
       return true;
     }
@@ -599,6 +817,68 @@ function matchId(path: string, prefix: string, suffix = ""): string | null {
   return rest;
 }
 
+/**
+ * Checks the three fields a bot gained with skills: skills, temperature and
+ * tools. They are easy to get wrong from a client, and a bad one would either
+ * crash a turn or quietly weaken a read-only bot, so they fail as a 400 here.
+ */
+function cleanBotFields(body: Record<string, unknown>): { patch: Partial<Bot>; error?: string } {
+  const patch: Partial<Bot> = {};
+
+  if (body.model !== undefined) {
+    // `null` (or a blank string) is the form's "Agent default": an explicit
+    // clear. It must reach the merge as an own `undefined` property, or the
+    // old model survives the PATCH.
+    if (body.model === null) {
+      patch.model = undefined;
+    } else if (typeof body.model !== "string") {
+      return { patch, error: "model must be a string or null" };
+    } else {
+      patch.model = body.model.trim() || undefined;
+    }
+  }
+
+  if (body.temperature !== undefined) {
+    if (body.temperature === null) {
+      patch.temperature = undefined;
+    } else if (typeof body.temperature !== "number" || !Number.isFinite(body.temperature)) {
+      return { patch, error: "temperature must be a number" };
+    } else if (body.temperature < 0 || body.temperature > 2) {
+      return { patch, error: "temperature must be between 0 and 2" };
+    } else {
+      patch.temperature = body.temperature;
+    }
+  }
+
+  if (body.skills !== undefined) {
+    if (body.skills === null) {
+      patch.skills = undefined;
+    } else if (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== "string")) {
+      return { patch, error: "skills must be an array of skill ids" };
+    } else {
+      patch.skills = [...new Set(body.skills.map((s) => (s as string).trim()).filter(Boolean))];
+    }
+  }
+
+  if (body.tools !== undefined) {
+    if (body.tools === null) {
+      patch.tools = undefined;
+    } else if (typeof body.tools !== "object" || Array.isArray(body.tools)) {
+      return { patch, error: "tools must be an object of tool name to boolean" };
+    } else {
+      const tools: Record<string, boolean> = {};
+      for (const [name, on] of Object.entries(body.tools as Record<string, unknown>)) {
+        if (!name.trim()) continue;
+        if (typeof on !== "boolean") return { patch, error: `tools.${name} must be true or false` };
+        tools[name.trim()] = on;
+      }
+      patch.tools = Object.keys(tools).length ? tools : undefined;
+    }
+  }
+
+  return { patch };
+}
+
 function normalizeModels(input: unknown): { models?: string[]; error?: string } {
   if (!Array.isArray(input)) return { error: "models must be an array of provider/model strings" };
   const models: string[] = [];
@@ -625,7 +905,12 @@ function normalizeBudgets(
   }
   const budgets: Record<string, number> = {};
   for (const [ref, raw] of Object.entries(input as Record<string, unknown>)) {
-    if (!models.includes(ref)) return { error: `Budget for "${ref}" is not in this group` };
+    // A budget for a model no longer in the group is dead config, not a reason
+    // to block saving. Drop it so removing a model from the group cleans its
+    // budget on the next save instead of erroring — the UI may still hold the
+    // stale entry after the model is removed, and leaving it would hard-fail
+    // every edit.
+    if (!models.includes(ref)) continue;
     const value = Number(raw);
     if (!Number.isFinite(value) || value <= 0) {
       return { error: `Budget for "${ref}" must be a positive number` };
@@ -658,12 +943,19 @@ function normalizeRetry(input: unknown): number | undefined {
 function normalizeSource(input: unknown): { source?: GroupSource; error?: string } {
   if (input == null) return {};
   if (typeof input !== "object" || Array.isArray(input)) {
-    return { error: "source must be an object with provider, include, exclude, onlyFree" };
+    return { error: "source must be an object with provider, subProviders, include, exclude, onlyFree" };
   }
   const raw = input as Record<string, unknown>;
   const provider = typeof raw.provider === "string" ? raw.provider.trim() : "";
   if (!provider) return { error: "source.provider is required" };
   const source: GroupSource = { provider };
+  if (Array.isArray(raw.subProviders)) {
+    const lanes = raw.subProviders
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (lanes.length) source.subProviders = [...new Set(lanes)];
+  }
   if (typeof raw.include === "string" && raw.include.trim()) source.include = raw.include.trim();
   if (typeof raw.exclude === "string" && raw.exclude.trim()) source.exclude = raw.exclude.trim();
   if (raw.onlyFree !== undefined) source.onlyFree = !!raw.onlyFree;

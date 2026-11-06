@@ -36,6 +36,7 @@ import { resolveAttachments, publicAttachment, mentionText, filePartFor, type Pe
 import { getModelInfo } from "./usage";
 import { uiFileFor } from "./static-ui";
 import { refreshAllDynamicGroups } from "./routing";
+import { resolveSkills } from "./skills";
 
 export async function handleRequest(
   req: IRequest,
@@ -93,6 +94,25 @@ export async function handleRequest(
         return;
       }
       jsonOk(res, { sessions: [] });
+      return;
+    }
+
+    // GET /runs — which bots are working right now, and at what.
+    // The chat derives its activity from the event stream, so it only knows the
+    // bot whose thread is open. The rail needs every bot, hence this snapshot:
+    // one in-memory read, no per-bot polling.
+    if (method === "GET" && path === "/runs") {
+      const runs = [...sessions.values()]
+        .filter((store) => store.status === "running" && !!store.botPreset?.id)
+        .map((store) => ({
+          botId: store.botPreset!.id,
+          threadId: store.threadId ?? null,
+          gitbotId: store.gitbotId,
+          activity: store.activity ?? null,
+          retry: store.retry ? { attempt: store.retry.attempt, message: store.retry.message } : null,
+          startedAt: store.turnStartedAt ?? null,
+        }));
+      jsonOk(res, { runs });
       return;
     }
 
@@ -163,7 +183,13 @@ export async function handleRequest(
       if (store.status === "running") {
         await reconcileTurnStatus(store).catch(() => false);
       }
-      jsonOk(res, { streaming: store.status === "running", sdkSessionId: store.sdkSessionId ?? null });
+      jsonOk(res, {
+        streaming: store.status === "running",
+        sdkSessionId: store.sdkSessionId ?? null,
+        // When the running turn started, so a reattached chat can keep its
+        // "Thinking… 47s" honest instead of restarting the clock at 0.
+        turnStartedAt: store.status === "running" ? (store.turnStartedAt ?? null) : null,
+      });
       return;
     }
 
@@ -206,7 +232,10 @@ export async function handleRequest(
     // POST /sessions/:id/permission
     const permBase = parsePathParam(path, "/sessions/")?.replace(/\/permission$/, "");
     if (method === "POST" && path.endsWith("/permission") && permBase) {
-      const store = sessions.get(permBase);
+      // Same lookup as the GET above: a reattached chat holds the OpenCode
+      // sdkSessionId, not GitBot's own session key.
+      const store = sessions.get(permBase)
+        ?? [...sessions.values()].find(s => s.sdkSessionId === permBase);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
       const body = await readBody(req);
       const { toolUseID, approved, updatedInput } = body;
@@ -291,6 +320,12 @@ export async function handleRequest(
           // machine, which can need tools the job itself never uses.
           allowedTools: isSetup ? undefined : bot.allowedTools,
           disallowedTools: bot.disallowedTools,
+          // Skills are resolved against the thread's repo: the same bot in two
+          // checkouts sees each checkout's own copy. A setup run is about the
+          // machine, so it carries none.
+          ...(isSetup ? {} : { skills: resolveSkills(bot.skills, repoPath) }),
+          temperature: bot.temperature,
+          tools: bot.tools,
           ...(isSetup ? { setup: true, setupInstructions: bot.setupInstructions } : {}),
         };
       }
@@ -490,7 +525,9 @@ export async function handleRequest(
     // PATCH /sessions/:id — update session settings mid-run
     if (method === "PATCH" && path.startsWith("/sessions/")) {
       const sessionId = path.slice("/sessions/".length);
-      const store = sessions.get(sessionId);
+      // sdkSessionId fallback: a reattached chat holds OpenCode's session id.
+      const store = sessions.get(sessionId)
+        ?? [...sessions.values()].find(s => s.sdkSessionId === sessionId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
 
       const body = await readBody(req);

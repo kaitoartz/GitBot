@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 
@@ -97,16 +97,28 @@ function stripJsonc(text: string): string {
 }
 
 function readOpencodeConfig(): Record<string, any> | undefined {
-  for (const file of configCandidates()) {
-    if (!existsSync(file)) continue;
+  const candidates = configCandidates();
+  // OPENCODE_CONFIG, when set, is the user's explicit choice and wins alone.
+  const explicit = process.env.OPENCODE_CONFIG;
+  const files = explicit ? candidates.slice(0, 1) : candidates;
+
+  // Both opencode.json and opencode.jsonc can exist, and one is usually a
+  // stale snapshot of the other (here: a 229-model json from October next to a
+  // live 373-model jsonc). First-parse-wins silently fed the stale one to the
+  // catalog, so groups refreshed against yesterday's model list. Newest wins.
+  let best: { parsed: Record<string, any>; mtime: number } | undefined;
+  for (const file of files) {
+    if (!file || !existsSync(file)) continue;
     try {
       const parsed = JSON.parse(stripJsonc(readFileSync(file, "utf-8")));
-      if (parsed && typeof parsed === "object") return parsed as Record<string, any>;
+      if (!parsed || typeof parsed !== "object") continue;
+      const mtime = statSync(file).mtimeMs;
+      if (!best || mtime > best.mtime) best = { parsed, mtime };
     } catch {
       // A malformed config is OpenCode's problem, not a reason to fail the UI.
     }
   }
-  return undefined;
+  return best?.parsed;
 }
 
 function providerOptions(providerID: string): { baseURL?: string; apiKey?: string } {
@@ -170,8 +182,26 @@ export async function getProviderCatalog(providerID: string): Promise<CatalogRes
   }
 }
 
+/** Free-tier marker, shared by the `onlyFree` filter and the profile breakdown. */
+export function isFreeModelID(id: string): boolean {
+  return /(^|\/)free|:free$|\/free\b/i.test(id);
+}
+
+/**
+ * First path segment of a catalog id. Gateways such as Magpie namespace models
+ * by their upstream lane (`auto/…`, `alibabacloud/…`, `qwen/…`), so this is the
+ * cheapest way to split "all models" into sane, smaller groups. Plain ids with
+ * no slash have no sub-provider and come back as "".
+ */
+export function subProviderOf(id: string): string {
+  const slash = id.indexOf("/");
+  return slash > 0 ? id.slice(0, slash) : "";
+}
+
 /** Filters applied to a provider's live catalog when building a dynamic group. */
 export interface CatalogFilter {
+  /** Keep only ids whose sub-provider (first path segment) is in this list. */
+  subProviders?: string[];
   /** Keep only ids matching this regex (case-insensitive). */
   include?: string;
   /** Drop ids matching this regex (case-insensitive). */
@@ -202,8 +232,16 @@ export async function catalogModelRefs(
   const cat = await getProviderCatalog(provider);
   let ids = cat.models.slice();
 
+  // Sub-provider first: it is an exact, cheap bucket, and the regex filters
+  // below can then narrow inside it.
+  if (filter?.subProviders?.length) {
+    const wanted = new Set(filter.subProviders.map((s) => s.trim().toLowerCase()).filter(Boolean));
+    if (wanted.size) {
+      ids = ids.filter((id) => wanted.has(subProviderOf(id).toLowerCase()));
+    }
+  }
   if (filter?.onlyFree) {
-    ids = ids.filter((id) => /(^|\/)free|:free$|\/free\b/i.test(id));
+    ids = ids.filter(isFreeModelID);
   }
   const include = safeRegex(filter?.include);
   if (include) ids = ids.filter((id) => include.test(id));
@@ -214,12 +252,64 @@ export async function catalogModelRefs(
   return { refs, source: cat.source, error: cat.error };
 }
 
+/** One sub-provider lane of a catalog, with how many of its models are free. */
+export interface CatalogBucket {
+  /** Sub-provider id (first path segment); "(root)" for ids with no slash. */
+  id: string;
+  total: number;
+  free: number;
+  /** A few ids, so a UI can show what the lane looks like. */
+  sample: string[];
+}
+
+/**
+ * Splits a provider's live catalog by sub-provider lane and counts free models.
+ * This is what makes curated profiles possible without hand-writing ids: the
+ * user sees "auto: 51 models (12 free)" instead of a 330-line list.
+ */
+export async function catalogBreakdown(provider: string): Promise<{
+  provider: string;
+  source: string;
+  total: number;
+  free: number;
+  subProviders: CatalogBucket[];
+  error?: string;
+}> {
+  const cat = await getProviderCatalog(provider);
+  const buckets = new Map<string, CatalogBucket>();
+  let free = 0;
+  for (const id of cat.models) {
+    const key = subProviderOf(id) || "(root)";
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { id: key, total: 0, free: 0, sample: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.total += 1;
+    if (isFreeModelID(id)) {
+      bucket.free += 1;
+      free += 1;
+    }
+    if (bucket.sample.length < 3) bucket.sample.push(id);
+  }
+  const subProviders = [...buckets.values()].sort(
+    (a, b) => b.total - a.total || a.id.localeCompare(b.id),
+  );
+  return {
+    provider,
+    source: cat.source,
+    total: cat.models.length,
+    free,
+    subProviders,
+    ...(cat.error ? { error: cat.error } : {}),
+  };
+}
+
 /**
  * Returns the refs a provider does not list. Providers whose catalog cannot be
  * read are skipped on purpose: a gateway being down must not block saving a
  * group that was valid a minute ago.
- */
-export async function unknownModelRefs(
+ */export async function unknownModelRefs(
   refs: string[],
 ): Promise<{ provider: string; models: string[] }[]> {
   const byProvider = new Map<string, string[]>();

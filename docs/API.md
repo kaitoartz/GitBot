@@ -43,14 +43,19 @@ A bot is a named, reusable agent preset.
 | `PATCH` | `/bots/:id` | Update any bot field. Returns `{ bot, setupThread? }` |
 | `DELETE` | `/bots/:id` | Delete a bot and its threads |
 | `POST` | `/bots/:id/setup` | Set this machine's setup state. Body: `{ action: "complete" \| "reset" \| "fail" }` |
+| `POST` | `/bots/import-agent` | Build a bot from an agent definition. Body: `{ name, repoPath?, agent? }`. Searches the workspace first (`<repo>/.agents/modules/openagentic/agents/<team>/*.md`, `<repo>/.agents/agents`, `<repo>/.claude/agents`) then the machine (`~/.config/opencode/agent`, `~/.agents/agents`) and takes `instructions` (body), `description`, `temperature`, `tools` and `allowedTools`. A Claude-style `tools: Read, Glob, Grep` becomes `allowedTools`; a `model` that is not `provider/model` (e.g. `sonnet`) is dropped. Matches an existing bot by `agentSource` then by name and updates it, so importing twice never makes a twin; a bot's `model` (e.g. a routing group) is kept on update and only a new bot takes the agent's model. Returns `{ bot, setupThread?, imported: { name, created, description, temperature, tools, allowedTools, model, path, source } }`. `404` lists the `available` names |
+| `GET` | `/agents/definitions?repoPath=<path>` | `{ agents: [{ name, description, model?, temperature?, tools?, allowedTools?, path, instructionLines, source }], repoPath, fromWorkspace }` — the definitions reachable from a folder, without their bodies. Backs the import picker. No `repoPath` means the folder the server was started in |
+| `GET` | `/skills?repoPath=<path>` | `{ skills: [{ id, name, description, path, source, origin? }], repoPath, fromWorkspace, roots: [{ path, source, count, exists }] }` — the skills index for one folder. Scans, in priority order: `<repo>/.agents/skills`, `<repo>/.agents/modules/openagentic/skills` (plus its `SKILLS_MANIFEST.json`), `<repo>/.claude/skills`, **`~/.config/magpie/library/skills`**, `~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skill`. Deduped by name, nearest root wins, so Magpie's library beats the copies it wrote into each agent. No `repoPath` means the folder the server was started in — that is how a project's own skills (an OpenAgentic module) show up without typing a path. Nothing is cached across calls: a skill installed in Magpie is listed by the next request. Never returns a SKILL.md body; `origin` is where Magpie installed it from |
 | `GET` | `/routing-groups` | `{ groups: RoutingGroup[] }`, each with `spentToday` per model |
-| `POST` | `/routing-groups` | Create a group. Static: `{ name, models, onError?, dailyTokenBudgets?, matchers?, shortRetryMinutes? }`. Dynamic: `{ name, source: { provider, include?, exclude?, onlyFree? }, onError?, ... }` — the server pulls `models` from the provider's live `/v1/models` so the saved ids are always valid |
+| `POST` | `/routing-groups` | Create a group. Static: `{ name, models, onError?, dailyTokenBudgets?, matchers?, shortRetryMinutes? }`. Dynamic: `{ name, source: { provider, subProviders?, include?, exclude?, onlyFree? }, onError?, ... }` — the server pulls `models` from the provider's live `/v1/models` so the saved ids are always valid |
+| `POST` | `/routing-groups/profiles` | Curated bulk create: `{ provider?, subProviders?, tiers?: ("free"\|"all")[], include?, exclude?, namePrefix? }`. Makes one dynamic group per gateway lane × tier (e.g. `Magpie auto · free`, `Magpie qwen · all`). Omitted `subProviders` = every lane in the catalog; `exclude` defaults to `pre-mock` (pass `""` to keep mocks). Same name + lane + tier is re-synced, never duplicated. Returns `{ groups, created, updated, skipped: [{ subProvider, tier, reason }] }` |
 | `GET` | `/routing-groups/:id` | `{ group }` with `spentToday` |
 | `PATCH` | `/routing-groups/:id` | Update any group field. `source` re-pulls `models` from the catalog (or `source: null` switches back to static, keeping the current snapshot); `models` checks newly added ids against the live catalog (existing entries stay editable if the gateway retires them) |
 | `DELETE` | `/routing-groups/:id` | Delete a group. `409` with `bots` when a bot still uses it |
 | `POST` | `/routing-groups/:id/reset` | Forget today's ledger for the group and send its threads back to the first model. `{ ok, group, models, threads }` |
 | `POST` | `/routing-groups/:id/refresh` | Repopulate a dynamic group's `models` from its provider's live catalog. `{ group, refreshed, count }`; static groups answer `refreshed: false, reason: "not_dynamic"`; a transient gateway outage keeps the last snapshot and returns `502` with the error |
 | `GET` | `/models/catalog?provider=magpie&q=` | Live model list from the provider's own `/v1/models`, not `opencode.json` |
+| `GET` | `/models/catalog/subproviders?provider=magpie` | The live catalog split by gateway lane: `{ provider, source, total, free, subProviders: [{ id, total, free, sample[] }] }`. Backs the lane chips and the profiles picker |
 
 A bot joins a routing group by setting `model` to `group:<id>` instead of `provider/model`. The group rotates on quota, daily limit, provider failures (405/408/5xx) and unknown models (404). See [ROUTING-PLAN.md](ROUTING-PLAN.md).
 
@@ -65,7 +70,7 @@ A bot joins a routing group by setting `model` to `group:<id>` instead of `provi
 | `dailyTokenBudgets` | `{ [provider/model]: number }` | Optional proactive limit per UTC day |
 | `matchers` | `{ [provider]: regex }` | Optional extra quota-error regexes |
 | `shortRetryMinutes` | number | Optional in-place wait for short `retry-after` |
-| `source` | `{ provider, include?, exclude?, onlyFree? }` | When set, the group is dynamic: `models` is auto-populated from the provider's live `/v1/models` on create, on refresh, and at server startup. `include`/`exclude` are case-insensitive regexes; `onlyFree` keeps ids that look free. A bad regex is ignored, never blocks saving |
+| `source` | `{ provider, subProviders?, include?, exclude?, onlyFree? }` | When set, the group is dynamic: `models` is auto-populated from the provider's live `/v1/models` on create, on refresh, and at server startup. `subProviders` keeps only ids whose first path segment matches (`auto`, `alibabacloud`, `qwen`, …); `include`/`exclude` are case-insensitive regexes; `onlyFree` keeps ids that look free. A bad regex is ignored, never blocks saving |
 | `sourceStatus` | `{ at, count, error? }` | Read-only result of the last auto-refresh |
 | `createdAt`, `updatedAt` | ISO string | Timestamps |
 
@@ -85,6 +90,10 @@ A dynamic group keeps its last snapshot if the gateway is unreachable, so a tran
 | `permissionMode` | `ask-permissions` \| `auto-approve` \| `plan` | Default `ask-permissions` |
 | `allowedTools` | string[] | The only tools the bot may use. Blank means all. Not applied to setup runs. Not supported on Codex |
 | `disallowedTools` | string[] | Tools the bot may never use. Not supported on Codex |
+| `skills` | string[] | Skill ids (`<source>:<name>`) from `GET /skills`. Only the index (name, description, path) is injected into the system prompt; the agent reads the SKILL.md when a task matches. A skill that moved is shown as unavailable, never fatal |
+| `temperature` | number | 0–2. Carried over from an agent definition. OpenCode only: it is applied through an agent file written to `~/.config/opencode/agent/gitbot-<botId>.md`, which OpenCode reads at **start-up** — until it restarts, turns run at the model default and the server logs one warning |
+| `tools` | `{ [tool]: boolean }` | Tool switches in OpenCode's shape (`{ write: false, edit: false }`). Merged into the per-message tool map, so they hold whether or not the model cooperates. Note that `write`/`edit` off does **not** close a shell: `bash` is its own switch |
+| `agentSource` | string | The definition this bot was imported from (`oa-qa`). Read-only in practice; used to re-import onto the same bot |
 
 Read-only fields the server maintains: `id`, `setupStatus` (`pending` \| `complete` \| `failed`), `setupThreadId`, `createdAt`, `updatedAt`.
 
@@ -180,7 +189,21 @@ A session is one running (or finished) agent conversation, held in the server's 
 
 `:id` is the `sessionId` from `/chat`. `config`, `status`, `permissions`, `abort` and `/events` also accept the agent's own session id (`sdkSessionId`), which is what a thread stores; answering an approval and `PATCH` need the `sessionId`.
 
-`status` is also a reconciliation point for OpenCode: if the store still says `streaming: true` but `session.status` on the OpenCode server reports the session idle (a lost `session.idle` on the single, non-replayable event stream), the turn is finalized on the spot — `usage` and `done` are emitted to any connected stream and `streaming` comes back `false`. Turns younger than 5 s and turns waiting on an approval are never reconciled.
+`status` is also a reconciliation point for OpenCode: if the store still says `streaming: true` but `session.status` on the OpenCode server reports the session idle (a lost `session.idle` on the single, non-replayable event stream), the turn is finalized on the spot — `usage` and `done` are emitted to any connected stream and `streaming` comes back `false`. Turns younger than 5 s and turns waiting on an approval are never reconciled. A session OpenCode reports as `retry` goes through the same retry rule as the live stream (see below) instead of being treated as busy forever.
+
+### `GET /runs`
+
+`{ runs: [{ botId, threadId, gitbotId, activity, retry, startedAt }] }` — every bot with a turn in flight right now.
+
+The chat derives its activity sentence from the event stream, so it only knows the bot whose thread is open. The bot rail needs all of them, which is what this snapshot is for: one in-memory read, no per-bot polling. `activity` is the same sentence the chat shows (`"Thinking…"`, `"Running Bash…"`, `"Waiting for your approval…"`); `retry` is `{ attempt, message }` while the provider keeps failing the request, `null` otherwise.
+
+### Turns that would otherwise never end
+
+A turn can stop making progress without failing, and then it used to stay `streaming: true` forever. Three guards now apply, all of them on the server so they work with no client attached:
+
+- **The event stream re-subscribes.** OpenCode's `/event` is a single connection that can *end* without an error (server restart, dropped socket). A `for await` that finished would leave GitBot with no `session.idle`, no `session.error` and no `session.retry` for the rest of the process, so it is re-subscribed after 2 s.
+- **A retry that cannot succeed is escalated.** `session.status` with `type: "retry"` is recorded. A message that says the route is permanently dead (retired client, unknown model, bad key, malformed request) escalates at once; any other retry escalates after 4 attempts or 90 s. Escalation rotates the routing group — the session is aborted first, because a prompt sent to a session that is still retrying is stored and never answered — and closes the turn with the real reason when the group cannot step further.
+- **A watchdog settles stragglers.** Every 15 s, turns still marked running for more than 20 s are checked against `session.status`; an idle or absent session is finalized. This is the floor for a bot working in the background, where nobody is polling `status`.
 
 Subagents in history: a `task` `tool_use` block carries `tool_use_id` plus `subagent: { childSessionId, agent, title, status }`. Its transcript is that child session's own history: `GET /sessions/<childSessionId>/history?agent=opencode&repoPath=<path>`.
 

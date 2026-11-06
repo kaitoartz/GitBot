@@ -59,8 +59,12 @@ function LoaderGrid({
   );
 }
 
-function useElapsed() {
-  const [seconds, setSeconds] = useState(0);
+function useElapsed(since: number | null) {
+  // A turn reattached mid-flight (chat reopened) starts its clock at the
+  // turn's real start, not at this component's mount.
+  const [seconds, setSeconds] = useState(() =>
+    since ? Math.max(0, Math.round((Date.now() - since) / 1000)) : 0,
+  );
   useEffect(() => {
     const t = setInterval(() => setSeconds((value) => value + 1), 1000);
     return () => clearInterval(t);
@@ -72,11 +76,14 @@ function useElapsed() {
 export default function LoadingState({
   label,
   variant = "Drive",
+  since = null,
 }: {
   label?: string;
   variant?: string;
+  /** Epoch ms of when the activity began (turn start), if known. */
+  since?: number | null;
 }) {
-  const elapsed = useElapsed();
+  const elapsed = useElapsed(since);
   const { delays, dur, round } = PATTERNS[variant] ?? PATTERNS.Drive;
   return (
     <div role="status" className="thinking">

@@ -11,6 +11,7 @@ import {
   type ModelTarget,
 } from "./routing";
 import { presetSystemPrompt, recordSetupOutcomeFromEvents } from "./bot-prompt";
+import { writeGitbotAgent } from "./agent-defs";
 import {
   emitEvent,
   scheduleCleanup,
@@ -38,7 +39,6 @@ async function loadOpencodeSdk() {
 
 // Per-directory opencode clients
 const clientsByDir = new Map<string, any>();
-
 // Reverse-lookup: opencode session ID → gitbot session ID
 const sdkIdToGitbotId = new Map<string, string>();
 
@@ -48,6 +48,9 @@ const childSdkIdToRootGitbotId = new Map<string, string>();
 const resolveInflight = new Map<string, Promise<SessionStore | undefined>>();
 
 let sdkLoaded: any = null;
+
+/** Bots already warned that OpenCode has not loaded their agent yet. */
+const warnedPresetAgents = new Set<string>();
 
 // Where the SDK's client looks for the server.
 const OPENCODE_URL = process.env.GITBOT_OPENCODE_URL ?? "http://127.0.0.1:4096";
@@ -253,6 +256,7 @@ async function getClientForDir(directory: string): Promise<any> {
   startEventStream(client, directory).catch((err) => {
     console.error("[gitbot] startEventStream crashed:", err);
   });
+  startTurnWatchdog();
   return client;
 }
 
@@ -278,6 +282,11 @@ export async function runAgent(store: SessionStore): Promise<void> {
   store.turnRequest = undefined;
   store.failoverInFlight = false;
   store.ledgerTotals = new Map();
+  // A new turn starts clean: last turn's retry streak and the window that
+  // ignored its abort must not leak into this one.
+  store.retry = undefined;
+  store.recoverUntil = undefined;
+  store.handledErrorMsgIds = new Set();
 
   try {
     // Inside the try: reaching the opencode server is the first thing that can
@@ -317,6 +326,9 @@ export async function runAgent(store: SessionStore): Promise<void> {
     // A bot's disallowed tools are switched off for the message. Bots name
     // tools the Claude Code way ("Bash"); OpenCode's ids are lowercase.
     const tools = await presetTools(client, store);
+    // Temperature is an agent-level setting in OpenCode, not a per-prompt one,
+    // so a bot that carries one runs as its own registered agent.
+    const agent = await presetAgent(client, store);
 
     // Gate binaries on what the model actually declares. Unknown capabilities
     // (older providers, no cache) degrade to "try it" rather than blocking.
@@ -346,6 +358,7 @@ export async function runAgent(store: SessionStore): Promise<void> {
       mode: store.mode,
       system,
       tools,
+      agent,
     };
 
     // promptAsync returns immediately; completion signaled via event stream.
@@ -529,7 +542,9 @@ async function sendTurnPrompt(
             parts: request.parts,
             ...(target ? { model: { providerID: target.providerID, modelID: target.modelID } } : {}),
             ...(variant ? { variant } : {}),
-            ...(request.mode ? { agent: request.mode } : {}),
+            // A bot's own agent (when it carries a temperature) replaces the
+            // plain build agent; plan mode still wins, and is never replaced.
+            ...((request.agent ?? request.mode) ? { agent: request.agent ?? request.mode } : {}),
             // A bot is a preset: its instructions ride along as the system prompt.
             // OpenCode takes it per message, so it is sent on every turn.
             ...(request.system ? { system: request.system } : {}),
@@ -543,6 +558,10 @@ async function sendTurnPrompt(
     const stepped = tryFailover(store, target, kind, kind, lastMessage);
     if (stepped.target) {
       target = stepped.target;
+      // The attempt that just failed may still emit its own idle. Left
+      // unguarded it closes the turn the replacement is about to open, and the
+      // user gets an empty reply instead of the next model's answer.
+      store.recoverUntil = Date.now() + RECOVER_WINDOW_MS;
       continue;
     }
     if (stepped.exhausted && target?.kind === "group") {
@@ -576,21 +595,17 @@ async function failoverFromStreamError(store: SessionStore, err: any): Promise<b
     const client = await getClientForDir(store.repoPath);
     // The idle/reconcile path may have settled the turn while we connected.
     if (store.status !== "running") return true;
+    // Same guard as the retry path: the failed attempt's idle is still in
+    // flight and must not close the turn the replacement is about to open.
+    store.recoverUntil = Date.now() + RECOVER_WINDOW_MS;
     const sent = await sendTurnPrompt(store, client, stepped.target, store.turnRequest);
     if (sent.ok) return true;
     console.error("[query] failover prompt failed:", sent.message);
-    emitEvent(store, "agent_error", { message: sent.message });
-    emitEvent(store, "error", { message: sent.message });
+    finishWithError(store, sent.message);
   } catch (e: any) {
     console.error("[query] failover crashed:", e?.message);
-    emitEvent(store, "agent_error", { message: e?.message ?? message });
-    emitEvent(store, "error", { message: e?.message ?? message });
+    finishWithError(store, e?.message ?? message);
   }
-  store.status = "error";
-  store.turnRequest = undefined;
-  store.pendingPermissions.clear();
-  notifyPermissionsChanged();
-  scheduleCleanup(store);
   return true;
 }
 
@@ -613,18 +628,145 @@ async function handleSessionError(store: SessionStore, err: any): Promise<void> 
       reason,
       typeof status === "number" ? `(HTTP ${status})` : "",
     ].filter(Boolean).join(" ") || "Session error";
-    emitEvent(store, "agent_error", { message });
-    // Terminal: the UI only closes and shows the error once it receives this,
-    // and OpenCode will not send another one for the same failed turn.
-    emitEvent(store, "error", { message });
-    store.status = "error";
-    store.turnRequest = undefined;
-    store.pendingPermissions.clear();
-    notifyPermissionsChanged();
-    scheduleCleanup(store);
+    finishWithError(store, message);
   } finally {
     store.failoverInFlight = false;
   }
+}
+
+/**
+ * Close a running turn as failed: one agent_error for the transcript, one
+ * terminal error for the UI, and the bookkeeping both paths share. Never
+ * called when the turn is already closed.
+ */
+function finishWithError(store: SessionStore, message: string): void {
+  emitEvent(store, "agent_error", { message });
+  // Terminal: the UI only closes and shows the error once it receives this,
+  // and OpenCode will not send another one for the same failed turn.
+  emitEvent(store, "error", { message });
+  store.status = "error";
+  store.turnRequest = undefined;
+  store.retry = undefined;
+  store.pendingPermissions.clear();
+  notifyPermissionsChanged();
+  scheduleCleanup(store);
+}
+
+/** OpenCode's own retry loop, as reported over `session.status`. */
+interface OpenCodeRetryStatus {
+  attempt?: number;
+  message?: string;
+}
+
+/** How many retries of the *same* error before GitBot stops waiting for it. */
+const RETRY_MAX_ATTEMPTS = 4;
+/** How long a retry streak may last before GitBot stops waiting for it. */
+const RETRY_MAX_MS = 90_000;
+/** Window in which idle events belong to the abort GitBot issued, not the reply. */
+const RECOVER_WINDOW_MS = 8_000;
+
+/** The model the turn is currently on, or undefined when it cannot be resolved. */
+function currentTarget(store: SessionStore): ModelTarget | undefined {
+  try {
+    return resolveModelTarget(store.model, store.routing?.index ?? groupStartIndex(store));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Records a retry OpenCode reports for the running turn and decides whether to
+ * keep waiting.
+ *
+ * A retry is OpenCode saying "that request failed, I will try it again". It is
+ * the right answer for a rate limit and the wrong one for a route that can
+ * never work — a retired client, an unknown model, a dead key. In that case
+ * OpenCode retries with a backoff that reaches hours, so the turn never closes
+ * and the chat spins "Thinking…" forever. GitBot therefore stops waiting when
+ * the message says the route is permanently dead, or when the streak has gone
+ * on too long either way.
+ */
+async function noteRetry(store: SessionStore, status: OpenCodeRetryStatus): Promise<void> {
+  if (store.status !== "running") return;
+
+  const message =
+    typeof status?.message === "string" && status.message.trim()
+      ? status.message.trim()
+      : "The provider is retrying this request";
+  const attempt = typeof status?.attempt === "number" && status.attempt > 0 ? status.attempt : 1;
+  // A new message means a new failure: restart the clock, keep it for the same one.
+  const since = store.retry && store.retry.message === message ? store.retry.since : Date.now();
+  store.retry = { attempt, message, since };
+
+  const target = currentTarget(store);
+  const kind = classifyError({ message }, target?.providerID, target?.kind === "group" ? target.group : undefined);
+  const permanent = kind === "model" || kind === "auth" || kind === "fatal";
+
+  // Tell the client why nothing is arriving yet: a silent retry looks exactly
+  // like a hung model, which is what made this hard to diagnose.
+  emitEvent(store, "status", { status: "retry", attempt, message });
+
+  if (!permanent && attempt < RETRY_MAX_ATTEMPTS && Date.now() - since < RETRY_MAX_MS) return;
+  await escalateRetry(store, message, kind, target);
+}
+
+/**
+ * Ends a retry that will not resolve on its own: hand the turn to the next
+ * model of the group, or close it with the real reason.
+ *
+ * Re-prompting *while* OpenCode is retrying does not work — the new message is
+ * stored and never answered, because the session is still busy with the failed
+ * one (verified against 1.19.3). So the session is aborted first, and the idle
+ * that abort emits is ignored for `RECOVER_WINDOW_MS` so it cannot close the
+ * turn before the replacement prompt runs.
+ */
+async function escalateRetry(
+  store: SessionStore,
+  message: string,
+  kind: ReturnType<typeof classifyError>,
+  target: ModelTarget | undefined,
+): Promise<void> {
+  if (store.failoverInFlight || store.status !== "running") return;
+  store.failoverInFlight = true;
+  try {
+    const label = target?.model ?? store.activeModel ?? "The model";
+    const stepped = tryFailover(store, target, kind, kind, message);
+    if (!stepped.target || !store.turnRequest) {
+      finishWithError(store, `${label} is stuck retrying: ${clip(message, 400)}`);
+      return;
+    }
+
+    store.recoverUntil = Date.now() + RECOVER_WINDOW_MS;
+    const client = await getClientForDir(store.repoPath);
+    try {
+      if (store.sdkSessionId) {
+        await client.session.abort({ path: { id: store.sdkSessionId } }).catch(() => {});
+      }
+    } catch {
+      // An abort that fails leaves the old request running; the prompt below is
+      // then queued behind it and the turn stays running until the user stops
+      // it. Nothing better to do than try, so the failure is not fatal here.
+    }
+    // The abort's idle may have closed the turn already.
+    if (store.status !== "running") return;
+
+    const sent = await sendTurnPrompt(store, client, stepped.target, store.turnRequest);
+    if (sent.ok) {
+      store.retry = undefined;
+      return;
+    }
+    finishWithError(store, sent.message);
+  } catch (err: any) {
+    finishWithError(store, err?.message ?? "Could not recover from a provider retry");
+  } finally {
+    store.failoverInFlight = false;
+  }
+}
+
+/** Keeps an error message readable inside one transcript row. */
+function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
 }
 
 
@@ -635,7 +777,14 @@ async function presetTools(
   const norm = (names?: string[]) => (names ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean);
   const allowed = norm(store.botPreset?.allowedTools);
   const disallowed = norm(store.botPreset?.disallowedTools);
-  if (!allowed.length && !disallowed.length) return undefined;
+  // A bot imported from an agent definition brings OpenCode's own tool switches
+  // (`{ write: false, edit: false }`). They are the ones that hold without the
+  // model's cooperation, so they ride on the same per-message map.
+  const switches = Object.entries(store.botPreset?.tools ?? {})
+    .filter(([, on]) => typeof on === "boolean")
+    .map(([name, on]) => [name.trim().toLowerCase(), on as boolean] as const)
+    .filter(([name]) => name);
+  if (!allowed.length && !disallowed.length && !switches.length) return undefined;
 
   const tools: Record<string, boolean> = {};
   if (allowed.length) {
@@ -646,8 +795,54 @@ async function presetTools(
     }
     for (const id of ids) tools[id] = allowed.includes(id.toLowerCase());
   }
+  for (const [name, on] of switches) tools[name] = on;
+  // An explicit disallow is the last word, whichever list it came from.
   for (const name of disallowed) tools[name] = false;
   return tools;
+}
+
+/**
+ * The agent name a bot with a temperature runs as. OpenCode takes temperature
+ * from an agent definition, not from a prompt, and it only reads definitions
+ * when it starts — a name added through its config API is accepted and then
+ * rejected as unknown. So the definition is written to the agent folder and the
+ * name is used only once the server actually lists it: a turn without the exact
+ * temperature beats a turn that fails on an unknown agent.
+ */
+async function presetAgent(
+  client: Awaited<ReturnType<typeof getClientForDir>>,
+  store: SessionStore,
+): Promise<string | undefined> {
+  const preset = store.botPreset;
+  const temperature = preset?.temperature;
+  if (!preset || typeof temperature !== "number" || !Number.isFinite(temperature)) return undefined;
+  // Plan mode runs OpenCode's own planning agent; a custom one would drop that.
+  if (store.mode === "plan") return undefined;
+
+  const name = writeGitbotAgent(preset.id, {
+    label: preset.name,
+    temperature,
+    tools: preset.tools,
+  });
+  try {
+    const listed = await client.app.agents({ query: { directory: store.repoPath } });
+    const known = Array.isArray(listed.data) && listed.data.some((a: any) => a?.name === name);
+    if (!known) {
+      // Once per session: this is a standing condition, not a per-turn event.
+      if (!warnedPresetAgents.has(preset.id)) {
+        warnedPresetAgents.add(preset.id);
+        console.warn(
+          `[preset] "${preset.name}" wants temperature ${temperature}, but OpenCode has not loaded ` +
+          `agent "${name}" yet — this turn runs at the model default. Restart OpenCode to apply it.`,
+        );
+      }
+      return undefined;
+    }
+    return name;
+  } catch (err: any) {
+    console.warn(`[preset] could not check agent "${name}": ${err?.message ?? err}`);
+    return undefined;
+  }
 }
 
 /**
@@ -724,7 +919,15 @@ export async function getSessionHistory(sdkSessionId: string, directory: string 
             lastUserText = null;
           }
           const id = (msg as any).info?.id;
-          history.push({ ...(typeof id === "string" ? { id } : {}), role, content: blocks });
+          // Wall-clock time of the message, for the chat's per-message stamps.
+          const t = (msg as any).info?.time;
+          const time = t?.updated ?? t?.created ?? undefined;
+          history.push({
+            ...(typeof id === "string" ? { id } : {}),
+            ...(typeof time === "number" && time > 0 ? { time } : {}),
+            role,
+            content: blocks,
+          });
         }
       }
     }
@@ -826,6 +1029,13 @@ function finalizeTurn(store: SessionStore): void {
   // A turn that already failed must not be re-closed as a success: emitting
   // `done` here would clear the error the UI is showing.
   if (store.status !== "running") return;
+  // Breaking a provider retry means aborting the session, and that abort emits
+  // its own idle. Closing the turn on it would report "done" for a reply that
+  // was never written — and the replacement prompt is still on its way.
+  if (store.recoverUntil) {
+    if (Date.now() < store.recoverUntil) return;
+    store.recoverUntil = undefined;
+  }
   // Emit final session usage report with context window
   let providerID: string | undefined;
   let modelID: string | undefined;
@@ -847,6 +1057,7 @@ function finalizeTurn(store: SessionStore): void {
   store.turnStartedAt = undefined;
   store.turnRequest = undefined;
   store.turnHadOutput = false;
+  store.retry = undefined;
   store.pendingPermissions.clear();
   notifyPermissionsChanged();
   emitEvent(store, "done", {});
@@ -894,10 +1105,14 @@ function trackTaskSubagent(store: SessionStore, part: any): void {
   });
 }
 /** Guards for reconciliation, exported so the rules are unit-testable. */
-export function shouldReconcileTurn(store: SessionStore, now = Date.now()): boolean {
+export function shouldReconcileTurn(
+  store: SessionStore,
+  now = Date.now(),
+  minAgeMs = RECONCILE_MIN_AGE_MS,
+): boolean {
   if (store.agent !== "opencode" || store.status !== "running" || !store.sdkSessionId) return false;
   if (store.pendingPermissions.size > 0) return false;
-  return !!store.turnStartedAt && now - store.turnStartedAt >= RECONCILE_MIN_AGE_MS;
+  return !!store.turnStartedAt && now - store.turnStartedAt >= minAgeMs;
 }
 
 /**
@@ -908,18 +1123,73 @@ export function shouldReconcileTurn(store: SessionStore, now = Date.now()): bool
  * does, and the thread spins "Thinking…" forever. `/sessions/:id/status` calls
  * this so a poll can settle the turn; returns true when it just did.
  */
-export async function reconcileTurnStatus(store: SessionStore): Promise<boolean> {
-  if (!shouldReconcileTurn(store)) return false;
+export async function reconcileTurnStatus(
+  store: SessionStore,
+  minAgeMs = RECONCILE_MIN_AGE_MS,
+): Promise<boolean> {
+  if (!shouldReconcileTurn(store, Date.now(), minAgeMs)) return false;
 
   const client = await getClientForDir(store.repoPath);
   const result = await client.session.status();
   // The map holds active sessions only: an absent id means the session is not
   // busy. `type` is "busy" | "retry" | "idle" on 1.19.x.
   const status = (result?.data ?? {})[store.sdkSessionId!];
+  if (status && status.type === "retry") {
+    // Polling is the last line of defence for a client that is not watching
+    // this bot: the same retry rule as the event stream, applied on a timer.
+    await noteRetry(store, status);
+    return store.status !== "running";
+  }
   if (status && status.type !== "idle") return false;
 
   finalizeTurn(store);
   return true;
+}
+
+/** How often the watchdog asks OpenCode about turns GitBot still calls running. */
+const WATCHDOG_MS = 15_000;
+/**
+ * A turn younger than this is never reconciled by the watchdog: a prompt takes
+ * a moment to reach the provider, and a session that has not been marked busy
+ * yet must not be mistaken for a finished one.
+ */
+const WATCHDOG_MIN_AGE_MS = 20_000;
+
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Settles turns whose terminal event never arrived.
+ *
+ * The event stream is the fast path, and it is the only thing that closes a
+ * turn promptly. But it is a single connection to a separate process: when it
+ * dies, nothing in GitBot is triggered by the failure, so a bot left working in
+ * the background would stay "Thinking…" indefinitely — the chat only reconciles
+ * while it is being watched. This sweep is the floor: every running turn is
+ * checked against OpenCode itself, no matter who is looking.
+ */
+export async function sweepRunningTurns(): Promise<number> {
+  const running = [...sessions.values()].filter((store) =>
+    shouldReconcileTurn(store, Date.now(), WATCHDOG_MIN_AGE_MS),
+  );
+  let settled = 0;
+  for (const store of running) {
+    try {
+      if (await reconcileTurnStatus(store, WATCHDOG_MIN_AGE_MS)) settled += 1;
+    } catch (err: any) {
+      // A gateway blip must not kill the sweep: the next tick retries.
+      console.warn(`[watchdog] could not reconcile ${store.gitbotId}: ${err?.message ?? err}`);
+    }
+  }
+  return settled;
+}
+
+export function startTurnWatchdog(): void {
+  if (watchdogTimer) return;
+  watchdogTimer = setInterval(() => {
+    void sweepRunningTurns();
+  }, WATCHDOG_MS);
+  // Never keep the process alive just for the sweep.
+  watchdogTimer.unref?.();
 }
 
 // Walk session.parentID via the SDK until we land on a session we own (root) or run out.
@@ -952,7 +1222,35 @@ async function resolveParentStore(client: any, sdkSessionId: string): Promise<Se
   return promise;
 }
 
+/** Directories with a live event subscription, so a restart cannot double it. */
+const streamingDirs = new Set<string>();
+
+/**
+ * Reads OpenCode's single global event stream for one directory.
+ *
+ * The stream can *end* without an error — OpenCode closes it on a restart, or
+ * when the connection is dropped by the OS. A `for await` that simply finishes
+ * would leave GitBot blind: no `session.idle`, no `session.error`, nothing. Every
+ * turn from then on would spin "Thinking…" forever with no way to notice, which
+ * is exactly what happened to a bot left running in the background. So the loop
+ * re-subscribes whether it ended cleanly or threw.
+ */
 async function startEventStream(client: any, directory: string) {
+  if (streamingDirs.has(directory)) return;
+  streamingDirs.add(directory);
+  try {
+    await consumeEventStream(client, directory);
+  } finally {
+    streamingDirs.delete(directory);
+  }
+  setTimeout(() => {
+    startEventStream(client, directory).catch((err) => {
+      console.error("[event-stream] restart failed:", err?.message ?? err);
+    });
+  }, 2000);
+}
+
+async function consumeEventStream(client: any, directory: string) {
   try {
     const events = await client.event.subscribe();
     console.log(`[event-stream] subscribed (${directory || "no dir"})`);
@@ -997,7 +1295,18 @@ async function startEventStream(client: any, directory: string) {
           // `error` and no parts (e.g. a dead endpoint). Treat it like the
           // session.error event so the group can move on instead of ending
           // the turn with an invisible empty reply.
-          if (info.error && !isChildEvent) void handleSessionError(store, info.error);
+          //
+          // `message.updated` fires again on every part of the same message, so
+          // the same error arrives several times. Acting on each one rotated the
+          // group once per update and blamed the next model for the previous
+          // model's failure; one error per message is the truth.
+          if (info.error && !isChildEvent) {
+            if (!store.handledErrorMsgIds) store.handledErrorMsgIds = new Set();
+            if (!store.handledErrorMsgIds.has(info.id)) {
+              store.handledErrorMsgIds.add(info.id);
+              void handleSessionError(store, info.error);
+            }
+          }
           const snapshot = parseUsageFromMessage(props);
           if (snapshot) {
             // Ledger only when the active group set a budget for this model;
@@ -1031,6 +1340,9 @@ async function startEventStream(client: any, directory: string) {
           const text = part.text ?? "";
           if (text && msgRole === "assistant") {
             store.turnHadOutput = true;
+            // Real output means the abort that started this replacement turn is
+            // long past: its idle can no longer be mistaken for the reply's.
+            if (!isChildEvent) store.recoverUntil = undefined;
             emitEvent(store, "assistant", {
               content: text,
               ...(parentToolUseId ? { parent_tool_use_id: parentToolUseId } : {}),
@@ -1133,13 +1445,29 @@ async function startEventStream(client: any, directory: string) {
         void handleSessionError(store, err);
       }
 
-      if (type === "session.idle" || (type === "session.status" && props?.status?.type === "idle")) {
+      if (type === "session.status") {
+        const status = props?.status;
+        if (status?.type === "retry") {
+          // OpenCode is waiting to retry a request that already failed. Left
+          // alone, a retry that can never succeed keeps the turn "running"
+          // forever and the chat spins "Thinking…" with nothing coming.
+          void noteRetry(store, status);
+        } else if (status?.type === "busy") {
+          // The replacement prompt of a retry recovery is running, so the turn
+          // is genuinely open again and its idle must be honoured.
+          store.recoverUntil = undefined;
+        } else if (status?.type === "idle") {
+          finalizeTurn(store);
+        }
+      }
+
+      if (type === "session.idle") {
         finalizeTurn(store);
       }
     }
+    console.warn(`[event-stream] stream ended (${directory || "no dir"}) — re-subscribing`);
   } catch (err: any) {
-    console.error("[event-stream] error:", err.message);
-    setTimeout(() => startEventStream(client, directory), 2000);
+    console.error("[event-stream] error:", err?.message ?? err);
   }
 }
 

@@ -26,6 +26,39 @@ export type ToolChip = {
   };
 };
 
+/**
+ * Normalizes a tool call to the shared vocabulary, wherever it came from.
+ * OpenCode history delivers lowercase names ("edit") and JSON-string inputs
+ * with camelCase keys ("filePath"); the live stream delivers capitalized
+ * names with snake_case ("file_path"). Both end up "Edit" with a `path`, so
+ * icons, verbs and file extraction work on either shape.
+ */
+export function normalizeToolChip(name: string, input: unknown): { name: string; input: unknown } {
+  const capitalized = name.charAt(0).toUpperCase() + name.slice(1);
+  let obj = input;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        obj = JSON.parse(trimmed);
+      } catch {
+        obj = input; // not JSON after all — a plain command string
+      }
+    }
+  }
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    const raw = obj as Record<string, unknown>;
+    const path = raw.path ?? raw.filePath ?? raw.file_path;
+    if (typeof path === "string" && raw.path === undefined) {
+      const remapped: Record<string, unknown> = { ...raw, path };
+      delete remapped.filePath;
+      delete remapped.file_path;
+      return { name: capitalized, input: remapped };
+    }
+  }
+  return { name: capitalized, input: obj };
+}
+
 // Tool input preview, mirroring the original client: raw string as-is,
 // otherwise JSON, capped at 200 chars (the command, the folder, …).
 export function toolSummary(input: unknown) {
@@ -97,7 +130,8 @@ export function extractChangedFiles(tools: ToolChip[]): string[] {
   const out: string[] = [];
   for (const t of tools) {
     if (t.name !== "Edit" && t.name !== "Write") continue;
-    const p = (t.input as { path?: unknown } | null)?.path;
+    const raw = t.input as { path?: unknown; filePath?: unknown; file_path?: unknown } | null;
+    const p = raw?.path ?? raw?.filePath ?? raw?.file_path;
     if (typeof p === "string" && p && !out.includes(p)) out.push(p);
   }
   return out;

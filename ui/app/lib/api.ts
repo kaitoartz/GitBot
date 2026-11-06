@@ -197,12 +197,41 @@ export function getModelCatalog(provider = "magpie", q?: string) {
 export type GroupSource = {
   /** Provider id whose /v1/models feeds the group, e.g. "magpie". */
   provider: string;
+  /** Keep only models from these gateway lanes (first path segment: auto, qwen…). */
+  subProviders?: string[];
   /** Keep only catalog ids matching this regex (case-insensitive). */
   include?: string;
   /** Drop catalog ids matching this regex (case-insensitive). */
   exclude?: string;
   /** Keep only ids that look free (`:free` suffix or `free` in the path). */
   onlyFree?: boolean;
+};
+
+/** One gateway lane of the live catalog, with how many of its models are free. */
+export type CatalogSubProvider = {
+  id: string;
+  total: number;
+  free: number;
+  sample: string[];
+};
+
+export type CatalogBreakdown = {
+  provider: string;
+  source: "live" | "cache" | "unavailable";
+  total: number;
+  free: number;
+  subProviders: CatalogSubProvider[];
+  error?: string;
+};
+
+export type ProfileGroupInput = {
+  provider?: string;
+  /** Omitted = every lane in the catalog. */
+  subProviders?: string[];
+  tiers?: ("free" | "all")[];
+  include?: string;
+  exclude?: string;
+  namePrefix?: string;
 };
 
 export type RoutingGroup = {
@@ -234,6 +263,26 @@ export type RoutingGroupInput = {
 
 export function getRoutingGroups() {
   return req<{ groups: RoutingGroup[] }>("/routing-groups");
+}
+
+/** Live catalog split by gateway lane (auto, alibabacloud, qwen, …) + free counts. */
+export function getCatalogSubProviders(provider = "magpie") {
+  const qs = new URLSearchParams({ provider });
+  return req<CatalogBreakdown>(`/models/catalog/subproviders?${qs.toString()}`);
+}
+
+/** Creates one dynamic group per lane × tier, reusing existing profiles. */
+export function createProfileGroups(body: ProfileGroupInput) {
+  return req<{
+    provider: string;
+    groups: RoutingGroup[];
+    created: number;
+    updated: number;
+    skipped: { subProvider: string; tier: string; reason: string }[];
+  }>("/routing-groups/profiles", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function createRoutingGroup(body: RoutingGroupInput) {
@@ -310,10 +359,18 @@ export type BotInput = {
   instructions?: string;
   setupInstructions?: string;
   repoPath?: string;
-  model?: string;
+  /** "provider/model", a "group:<id>" routing reference, or null for the
+   * agent's default (an explicit clear on PATCH, unlike undefined). */
+  model?: string | null;
   permissionMode?: string;
   allowedTools?: string[];
   disallowedTools?: string[];
+  /** Skill ids (`<source>:<name>`) the bot may use. Empty clears them. */
+  skills?: string[];
+  /** Sampling temperature, applied by OpenCode. Null clears it. */
+  temperature?: number | null;
+  /** Tool switches in OpenCode's shape, e.g. `{ write: false }`. */
+  tools?: Record<string, boolean> | null;
 };
 
 export function createBot(body: BotInput) {
@@ -333,6 +390,93 @@ export function patchBot(id: string, body: BotInput) {
 export function deleteBot(id: string) {
   return req<{ deleted: boolean }>(`/bots/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+/** One skill on disk, as the bot form lists it. The body is never sent: the
+ *  agent reads the SKILL.md itself when a task matches. */
+export type SkillEntry = {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  source: string;
+  /** Where Magpie installed it from ("owner/repo"), when it knows. */
+  origin?: string;
+};
+
+/** One folder that was searched for skills, and how many it holds. */
+export type SkillRoot = {
+  path: string;
+  source: string;
+  count: number;
+  exists: boolean;
+};
+
+/**
+ * The skills available for a folder (and this machine). With no `repoPath` the
+ * server answers for the folder it was started in — the workspace — which is
+ * where a project's own skills (an OpenAgentic module, a repo's `.agents`) live.
+ * Nothing is cached across calls: Magpie installs a skill and the next call
+ * already lists it.
+ */
+export function getSkills(repoPath?: string) {
+  const qs = repoPath ? `?repoPath=${encodeURIComponent(repoPath)}` : "";
+  return req<{
+    skills: SkillEntry[];
+    repoPath: string;
+    fromWorkspace: boolean;
+    roots: SkillRoot[];
+  }>(`/skills${qs}`);
+}
+
+/** An agent definition ready to import as a bot: a workspace's project agent
+ *  (OpenAgentic) or one of the machine's OpenCode agents. */
+export type AgentDefinition = {
+  name: string;
+  description: string;
+  model?: string;
+  temperature?: number;
+  /** OpenCode's switch map: `{ write: false }`. */
+  tools?: Record<string, boolean>;
+  /** Claude's allow-list: `["Read", "Grep"]`. */
+  allowedTools?: string[];
+  path: string;
+  instructionLines: number;
+  /** openagentic | repo | repo-claude | opencode | agents. */
+  source: string;
+};
+
+/** Definitions reachable from a folder. With no `repoPath`, the workspace the
+ *  server runs in — that is where a project's own agents live. */
+export function getAgentDefinitions(repoPath?: string) {
+  const qs = repoPath ? `?repoPath=${encodeURIComponent(repoPath)}` : "";
+  return req<{ agents: AgentDefinition[]; repoPath: string; fromWorkspace: boolean }>(
+    `/agents/definitions${qs}`,
+  );
+}
+
+/** Turns an agent definition into a bot: instructions, description,
+ *  temperature and tool switches travel together. Re-importing updates the bot
+ *  it made the first time. */
+export function importAgent(name: string, repoPath?: string) {
+  return req<{
+    bot: import("./gitbot").Bot;
+    setupThread?: unknown;
+    imported: {
+      name: string;
+      created: boolean;
+      description: string;
+      temperature?: number;
+      tools?: Record<string, boolean>;
+      allowedTools?: string[];
+      model?: string;
+      path: string;
+      source: string;
+    };
+  }>("/bots/import-agent", {
+    method: "POST",
+    body: JSON.stringify({ name, ...(repoPath ? { repoPath } : {}) }),
   });
 }
 
@@ -357,15 +501,50 @@ export function getSessionHistory(sessionId: string, repoPath?: string) {
   );
 }
 
-export function getSessionStatus(sessionId: string) {  return req<{ streaming: boolean; sdkSessionId: string | null }>(
+export function getSessionStatus(sessionId: string) {  return req<{
+    streaming: boolean;
+    sdkSessionId: string | null;
+    /** Epoch ms of the running turn's start, so a reattached chat keeps its
+     *  elapsed timer honest. Null when not streaming. */
+    turnStartedAt: number | null;
+  }>(
     `/sessions/${encodeURIComponent(sessionId)}/status`,
   );
+}
+
+/** Working-tree diff (git diff HEAD + untracked as synthetic new-file diffs)
+ *  for a repo, as unified diff text. */
+export function getDiffs(repoPath?: string) {
+  const qs = new URLSearchParams();
+  if (repoPath) qs.set("repoPath", repoPath);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return req<{ diff: string }>(`/diffs${suffix}`);
 }
 
 export function getPendingPermissions(sessionId: string) {
   return req<{ pending: string[] }>(
     `/sessions/${encodeURIComponent(sessionId)}/permissions`,
   );
+}
+
+/** One bot with a turn in flight right now. */
+export type BotRun = {
+  botId: string;
+  threadId: string | null;
+  gitbotId: string;
+  /** The sentence the turn is doing ("Thinking…", "Running Bash…"), or null. */
+  activity: string | null;
+  /** Set while the provider keeps failing the request and OpenCode retries it. */
+  retry: { attempt: number; message: string } | null;
+  startedAt: number | null;
+};
+
+/**
+ * Which bots are working, and at what. The chat only knows the bot whose
+ * thread is open, so the rail reads this to show the others honestly.
+ */
+export function getRuns() {
+  return req<{ runs: BotRun[] }>("/runs");
 }
 
 export function streamUrl(sessionId: string) {
