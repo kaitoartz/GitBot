@@ -654,10 +654,28 @@ export function readBody(req: IRequest): Promise<any> {
     let raw = "";
     req.on("data", (chunk) => { raw += chunk; });
     req.on("end", () => {
-      try { resolve(JSON.parse(raw)); } catch { resolve({}); }
+      try { resolve(JSON.parse(raw)); } catch (err) {
+        // A corrupt body must not look like an empty one: routes went on with
+        // `{}` and a PATCH would "succeed" without applying anything.
+        reject(new Error("Invalid JSON in request body"));
+      }
     });
     req.on("error", reject);
   });
+}
+
+/**
+ * Reads the body as JSON, answering 400 on the spot when it does not parse.
+ * Returns null after replying; every route must check and bail, the way it
+ * already does for any other validation error.
+ */
+export async function readJsonBody(req: IRequest, res: IResponse): Promise<any> {
+  try {
+    return await readBody(req);
+  } catch (err: any) {
+    jsonError(res, 400, err?.message ?? "Invalid JSON in request body");
+    return null;
+  }
 }
 
 // --- Workspace REST handlers ---
@@ -702,7 +720,8 @@ export async function handleWorkspaceRoutes(
   }
 
   if (method === "POST" && path === "/repos/clone") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const { url: cloneUrl } = body;
     if (!cloneUrl) { jsonError(res, 400, "url is required"); return true; }
     try {
@@ -716,7 +735,8 @@ export async function handleWorkspaceRoutes(
   }
 
   if (method === "POST" && path === "/folders") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const { name } = body;
     if (!name) { jsonError(res, 400, "name is required"); return true; }
     try {

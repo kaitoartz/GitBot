@@ -1,5 +1,7 @@
 import { randomUUID } from "crypto";
 import http from "node:http";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   createHttpServer,
   setupShutdown,
@@ -15,7 +17,7 @@ import {
   parsePathParam,
   jsonOk,
   jsonError,
-  readBody,
+  readJsonBody,
   permissionsEmitter,
   buildPermissionsDump,
   buildSessionsDump,
@@ -30,7 +32,7 @@ import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOp
 import { initAgent as initCodex, runAgent as runCodex, listSessions as listCodexSessions, loadTranscript as loadCodexTranscript } from "./start-codex";
 import { handleBotRoutes } from "./bot-routes";
 import { handleMarketplaceRoutes } from "./marketplace-proxy";
-import { getBot, getThread, touchThread, updateThread, botNeedsSetup, DEFAULT_BOT_AGENT } from "./bot-store";
+import { getBot, getThread, touchThread, updateThread, botNeedsSetup, DEFAULT_BOT_AGENT, dataDir } from "./bot-store";
 import { botPermissionToSession } from "./server-common";
 import { resolveAttachments, publicAttachment, mentionText, filePartFor, type PendingAttachment } from "./attachments";
 import { getModelInfo } from "./usage";
@@ -237,7 +239,8 @@ export async function handleRequest(
       const store = sessions.get(permBase)
         ?? [...sessions.values()].find(s => s.sdkSessionId === permBase);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
       const { toolUseID, approved, updatedInput } = body;
       if (!toolUseID) { jsonError(res, 400, "toolUseID is required"); return; }
       console.log(`[permission] id=${toolUseID} approved=${approved}`);
@@ -270,7 +273,8 @@ export async function handleRequest(
 
     // POST /chat
     if (method === "POST" && path === "/chat") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
       let { repoPath, agent, sessionId: existingId, model, permissionMode, variant } = body;
       const { prompt, attachments, threadId } = body;
       let { mode } = body;
@@ -530,7 +534,8 @@ export async function handleRequest(
         ?? [...sessions.values()].find(s => s.sdkSessionId === sessionId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
 
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
       if (body.permissionMode !== undefined) {
         const valid: PermissionMode[] = ["ask-permissions", "allow-all-edits", "yolo"];
         if (!valid.includes(body.permissionMode)) {
@@ -577,6 +582,26 @@ export async function start(network: string = "local", portOverride?: number, ca
   const workspaceCwd = process.cwd();
   console.log(`gitbot — starting workspace server in ${workspaceCwd}`);
 
+  // Only one server may hold the hub. Windows lets a second process bind the
+  // same port through SO_REUSEADDR, and three stale instances once served
+  // requests in turns — each one with the build of its own start time, so the
+  // API behaved like three different servers behind one address.
+  const lockPath = join(dataDir(), "server.lock");
+  if (existsSync(lockPath)) {
+    let otherPid = 0;
+    try { otherPid = Number(readFileSync(lockPath, "utf8").trim()); } catch { /* unreadable: retake */ }
+    let alive = false;
+    if (otherPid && otherPid !== process.pid) {
+      try { process.kill(otherPid, 0); alive = true; } catch { /* dead: stale lock */ }
+    }
+    if (alive) {
+      console.error(`gitbot server is already running (pid ${otherPid}).`);
+      console.error(`Stop it first, or delete ${lockPath} if it is a stale lock.`);
+      process.exit(1);
+    }
+  }
+  writeFileSync(lockPath, String(process.pid));
+
   // Claude Code refuses to spawn inside another Claude Code session, which would
   // otherwise surface only as an opaque "exited with code 1" on the first message.
   if (process.env.CLAUDECODE) {
@@ -615,9 +640,10 @@ export async function start(network: string = "local", portOverride?: number, ca
   // gateway outage never empties them: refresh keeps the last snapshot. Set
   // GITBOT_DYNAMIC_REFRESH_MS=0 to disable the timer (startup refresh still runs).
   refreshAllDynamicGroups()
-    .then(({ refreshed, failed }) => {
+    .then(({ refreshed, failed, failedNames }) => {
       if (refreshed || failed) {
-        console.log(`  dynamic groups: ${refreshed} refreshed, ${failed} failed`);
+        const who = failedNames.length ? ` (${failedNames.join(", ")})` : "";
+        console.log(`  dynamic groups: ${refreshed} refreshed, ${failed} failed${who}`);
       }
     })
     .catch((err) => console.warn("[routing] startup refresh failed:", err?.message));
@@ -634,6 +660,7 @@ export async function start(network: string = "local", portOverride?: number, ca
 
   setupShutdown(() => {
     if (timer) clearInterval(timer);
+    try { unlinkSync(lockPath); } catch { /* already gone */ }
     stopOpencode();
     server.close(() => process.exit(0));
   }, caffeinatePid);

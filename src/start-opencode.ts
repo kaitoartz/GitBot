@@ -1076,6 +1076,22 @@ const RECONCILE_MIN_AGE_MS = 5000;
  */
 export const BUSY_STALL_MS = 20 * 60_000;
 
+/**
+ * Detects the DeepSeek-style junk where the model echoes the tool-result
+ * scaffold back — hundreds of empty `<result> </result>` tags instead of an
+ * answer. That arrives as plain 200 text, so `classifyError` never sees it.
+ * A real answer that mentions the tag once or twice stays untouched: the
+ * threshold demands a pile of scaffolds with nothing else said.
+ */
+const DEGENERATE_SCAFFOLD = /<result>\s*<\/result>/g;
+export function isDegenerateOutput(text: string): boolean {
+  if (!text) return false;
+  const scaffolds = text.match(DEGENERATE_SCAFFOLD)?.length ?? 0;
+  if (scaffolds < 15) return false;
+  const stripped = text.replace(DEGENERATE_SCAFFOLD, "").trim();
+  return stripped.length < 200;
+}
+
 /** exported so the rules are unit-testable. */
 export function shouldAbortStalledTurn(
   store: SessionStore,
@@ -1382,6 +1398,28 @@ async function consumeEventStream(client: any, directory: string) {
               content: text,
               ...(parentToolUseId ? { parent_tool_use_id: parentToolUseId } : {}),
             });
+            // Degenerate output (a model echoing the tool-result scaffold back,
+            // hundreds of empty `<result> </result>`) only exists as 200 text:
+            // classifyError never sees it. Rotate the group for the next turn
+            // and stop the junk at the source instead of feeding the context
+            // another 20 minutes of scaffolds.
+            if (!isChildEvent && store.sdkSessionId) {
+              const anyStore = store as any;
+              const texts = anyStore._msgText ?? (anyStore._msgText = new Map<string, string>());
+              const acc = (texts.get(part.messageID) ?? "") + text;
+              texts.set(part.messageID, acc);
+              const handled = anyStore._degenHandled ?? (anyStore._degenHandled = new Set<string>());
+              if (isDegenerateOutput(acc) && !handled.has(part.messageID)) {
+                handled.add(part.messageID);
+                texts.delete(part.messageID);
+                console.warn(`[routing] ${store.gitbotId}: salida degenerada (andamiaje <result> vacio); rotando y abortando`);
+                const target = resolveModelTarget(store.model, store.routing?.index ?? groupStartIndex(store));
+                tryFailover(store, target, "model", "degenerate-output", "model echoed empty <result> scaffolds instead of answering");
+                void getClientForDir(store.repoPath)
+                  .then((c) => c.session.abort({ path: { id: store.sdkSessionId! } }))
+                  .catch(() => { /* the stream dying is the point */ });
+              }
+            }
           }
         }
         if (part.type === "tool") {

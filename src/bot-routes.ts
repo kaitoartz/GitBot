@@ -1,7 +1,7 @@
 import {
   jsonOk,
   jsonError,
-  readBody,
+  readJsonBody,
   parseQuery,
   IRequest,
   IResponse,
@@ -152,7 +152,8 @@ export async function handleBotRoutes(
   //  2. Dynamic: a `source` (provider + filters); the server pulls the model
   //     list from that provider's /v1/models, so the saved ids are always valid.
   if (method === "POST" && path === "/routing-groups") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name) { jsonError(res, 400, "name is required"); return true; }
 
@@ -207,7 +208,8 @@ export async function handleBotRoutes(
   // profiles with the same provider + lane + tier are updated, not duplicated,
   // so pressing the button twice is harmless.
   if (method === "POST" && path === "/routing-groups/profiles") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const provider = typeof body.provider === "string" && body.provider.trim()
       ? body.provider.trim()
       : "magpie";
@@ -330,7 +332,8 @@ export async function handleBotRoutes(
     }
 
     if (method === "PATCH") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
       const patch: Record<string, unknown> = {};
 
       if (body.name !== undefined) {
@@ -469,7 +472,8 @@ export async function handleBotRoutes(
       return true;
     }
     if (method === "POST") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
       if (typeof body.name !== "string" || !body.name.trim()) {
         jsonError(res, 400, "name is required");
         return true;
@@ -494,7 +498,8 @@ export async function handleBotRoutes(
   // `temperature: 0.2`, and those survive the trip. Re-importing the same agent
   // updates the bot it made the first time instead of creating a twin.
   if (method === "POST" && path === "/bots/import-agent") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name) { jsonError(res, 400, "name is required"); return true; }
     if (!isAgentName(name)) { jsonError(res, 400, `Not an agent name: ${name}`); return true; }
@@ -571,7 +576,8 @@ export async function handleBotRoutes(
     const bot = getBot(setupBotId);
     if (!bot) { jsonError(res, 404, "Bot not found"); return true; }
     if (!bot.setupInstructions?.trim()) { jsonError(res, 400, "This bot has no setup instructions"); return true; }
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     const action = body.action;
     if (action !== "complete" && action !== "reset" && action !== "fail") {
       jsonError(res, 400, "action must be complete, reset or fail");
@@ -594,7 +600,8 @@ export async function handleBotRoutes(
       return true;
     }
     if (method === "PATCH") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
       if (body.agent !== undefined && !isBotAgent(body.agent)) {
         jsonError(res, 400, `agent must be one of: ${BOT_AGENTS.join(", ")}`);
         return true;
@@ -632,7 +639,8 @@ export async function handleBotRoutes(
       return true;
     }
     if (method === "POST") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
       const bot = body.botId ? getBot(body.botId) : undefined;
       if (!bot) { jsonError(res, 400, "a valid botId is required"); return true; }
       // A thread runs where it is told to: the folder the user picked, else the
@@ -676,7 +684,8 @@ export async function handleBotRoutes(
       jsonError(res, 409, "Session is already running");
       return true;
     }
-    const body = await readBody(req);
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
     if (typeof body.messageID !== "string" || !body.messageID) {
       jsonError(res, 400, "messageID is required");
       return true;
@@ -785,7 +794,8 @@ export async function handleBotRoutes(
       return true;
     }
     if (method === "PATCH") {
-      const body = await readBody(req);
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
       const thread = updateThread(threadId, body);
       if (!thread) { jsonError(res, 404, "Thread not found"); return true; }
       jsonOk(res, { thread });

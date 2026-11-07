@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 if (!existsSync(new URL("../dist/start-opencode.js", import.meta.url))) {
   throw new Error("dist/start-opencode.js is missing — run npm run build:cli first");
 }
-const { shouldAbortStalledTurn, BUSY_STALL_MS } = require("../dist/start-opencode.js");
+const { shouldAbortStalledTurn, isDegenerateOutput, BUSY_STALL_MS } = require("../dist/start-opencode.js");
 
 const HOUR = 60 * 60_000;
 const store = (over = {}) => ({
@@ -51,4 +51,33 @@ test("a session mid-recovery (retry being broken) is never stall-aborted", () =>
 test("non-opencode stores and finished turns are out of scope", () => {
   assert.equal(shouldAbortStalledTurn(store({ agent: "claude-code" }), { type: "busy" }, now), false);
   assert.equal(shouldAbortStalledTurn(store({ status: "done" }), { type: "busy" }, now), false);
+});
+
+// --- degenerate output (Frontend BUG-10 case: DeepSeek echoing the scaffold) ---
+
+const junk = Array(120).fill("<result> </result>").join("  ");
+const scaffoldRe = /<result>\s*<\/result>/g;
+
+test("a pile of empty result scaffolds with nothing else is degenerate", () => {
+  assert.equal(isDegenerateOutput(junk), true);
+  // The Frontend BUG-10 turn: 300 junk tags plus a one-line closing note.
+  // Junk dominates, so the note does not rescue it — this IS the degenerate case.
+  assert.equal(isDegenerateOutput(junk + "\n\nDone. BUG-10 complete."), true);
+});
+
+test("real prose that merely mentions the tag is not degenerate", () => {
+  const prose = "The tool result is wrapped in <result></result>; " +
+    "it repeats below.\n\n" + "Real analysis here. ".repeat(40) + Array(20).fill("[see result]").join(" ");
+  // few enough scaffolds that it stays under the threshold
+  assert.match(prose, /real analysis/i);
+  assert.equal(isDegenerateOutput(prose), false);
+});
+
+test("under 15 scaffolds it is never degenerate, even if empty", () => {
+  const few = Array(14).fill("<result></result>").join(" ");
+  assert.equal(isDegenerateOutput(few), false);
+});
+
+test("empty text is not degenerate", () => {
+  assert.equal(isDegenerateOutput(""), false);
 });

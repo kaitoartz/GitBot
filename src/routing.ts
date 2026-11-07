@@ -168,24 +168,29 @@ export async function refreshGroupFromSource(
  * timer: static groups are skipped, and a thrown error in one refresh never
  * stops the others. Returns a short summary for logging.
  */
-export async function refreshAllDynamicGroups(): Promise<{ refreshed: number; failed: number; skipped: number }> {
+export async function refreshAllDynamicGroups(): Promise<{ refreshed: number; failed: number; failedNames: string[]; skipped: number }> {
   const groups = readCollection<RoutingGroup>(GROUPS_FILE).filter(isDynamicGroup);
-  if (!groups.length) return { refreshed: 0, failed: 0, skipped: 0 };
+  if (!groups.length) return { refreshed: 0, failed: 0, failedNames: [], skipped: 0 };
 
   const results = await Promise.allSettled(
     groups.map((g) => refreshGroupFromSource(g.id)),
   );
   let refreshed = 0;
   let failed = 0;
-  for (const r of results) {
+  // `failed` alone made startup failures unattributable — "1 failed" with no
+  // hint of which group or why. Names land in the startup log line.
+  const failedNames: string[] = [];
+  results.forEach((r, i) => {
+    const label = groups[i].name || groups[i].id;
     if (r.status === "fulfilled") {
-      if (r.value.error) failed += 1;
+      if (r.value.error) { failed += 1; failedNames.push(label); }
       else refreshed += 1;
     } else {
       failed += 1;
+      failedNames.push(label);
     }
-  }
-  return { refreshed, failed, skipped: 0 };
+  });
+  return { refreshed, failed, failedNames, skipped: 0 };
 }
 
 // --- Curated profiles -----------------------------------------------------
