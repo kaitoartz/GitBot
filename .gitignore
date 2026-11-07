@@ -9,3 +9,12 @@ dist
 .spike-opencode
 .smoke-workspace
 
+# Local artifacts and generated dumps
+.workbuddy-ai/
+config.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+ui/.next.bak-*
+ui/out.bak-*
+docs/magpie-models.json
+docs/magpie-probe.json
