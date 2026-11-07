@@ -1068,6 +1068,31 @@ function finalizeTurn(store: SessionStore): void {
 const RECONCILE_MIN_AGE_MS = 5000;
 
 /**
+ * A `busy` session that has emitted nothing for this long is hung: the provider
+ * request neither completed nor failed (a stuck gateway HTTP call), so OpenCode
+ * reports `busy` forever and no `session.idle` will ever arrive. Twenty silent
+ * minutes is not real work for these bots — their tool timeouts are minutes —
+ * so the watchdog aborts the session and settles the turn instead.
+ */
+export const BUSY_STALL_MS = 20 * 60_000;
+
+/** exported so the rules are unit-testable. */
+export function shouldAbortStalledTurn(
+  store: SessionStore,
+  status: { type?: string } | undefined,
+  now = Date.now(),
+): boolean {
+  if (store.agent !== "opencode" || store.status !== "running" || !store.sdkSessionId) return false;
+  if (!status || status.type !== "busy") return false;
+  // A retry is being broken: events are sparse on purpose while the replacement
+  // prompt travels, so the stall clock means nothing yet.
+  if (store.recoverUntil && now < store.recoverUntil) return false;
+  const lastActivity = store.lastEventAt ?? store.turnStartedAt;
+  if (lastActivity === undefined) return false;
+  return now - lastActivity >= BUSY_STALL_MS;
+}
+
+/**
  * Bind a `task` tool part to its child session. S3 proved the part carries
  * `state.metadata.sessionId` (and `parentSessionId`), so the mapping is exact:
  * no need to guess which child belongs to which Task row, and no extra
@@ -1140,7 +1165,17 @@ export async function reconcileTurnStatus(
     await noteRetry(store, status);
     return store.status !== "running";
   }
-  if (status && status.type !== "idle") return false;
+  if (status && status.type !== "idle") {
+    if (!shouldAbortStalledTurn(store, status)) return false;
+    // OpenCode still says "busy" but the turn has been silent far too long:
+    // the provider call will never return and no idle will ever arrive. Abort
+    // and settle, or the bot spins "Thinking…" until the server is restarted.
+    const silentMs = Date.now() - (store.lastEventAt ?? store.turnStartedAt!);
+    console.warn(`[watchdog] ${store.gitbotId}: busy ${Math.round(silentMs / 60000)}m sin eventos; abortando turno colgado`);
+    await abortSession(store.sdkSessionId!, store.repoPath).catch(() => {});
+    finalizeTurn(store);
+    return true;
+  }
 
   finalizeTurn(store);
   return true;

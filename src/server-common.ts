@@ -346,6 +346,12 @@ export interface SessionStore {
    * the one whose chat happens to be open.
    */
   activity?: string;
+  /**
+   * Epoch ms of the last event this turn emitted. The busy-stall watchdog
+   * reads it: a session OpenCode still calls "busy" but that has been silent
+   * for far too long is a provider call that will never return.
+   */
+  lastEventAt?: number;
 }
 
 /** The parts of a bot that shape the agent run. Mirrors fields on Bot in bot-store. */
@@ -476,6 +482,7 @@ export function emitEvent(store: SessionStore, type: string, data: Record<string
   const seq = ++store.seq;
   const event: StoredEvent = { seq, type, ...data };
   store.events.push(event);
+  store.lastEventAt = Date.now();
   store.emitter.emit("event", event);
 }
 
