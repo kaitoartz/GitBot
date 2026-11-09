@@ -392,6 +392,21 @@ export function classifyError(
   ) {
     return "model";
   }
+  // A retry OpenCode gave up on: "Aborted Retry" (the UI shows it with the
+  // model in front, "magpie/auto/qwen3.8-27b: Aborted Retry"). It arrives with
+  // no usable status, so it used to fall through to `unknown` — which does NOT
+  // rotate: the group stayed on that entry, the retry window expired and the
+  // turn closed with the work half done. The route is dead for this turn and
+  // the next entry may answer, so it rotates.
+  //
+  // A plain "Aborted" (the user pressing stop) is NOT this case and stays out
+  // of the rotation — only wording that ties the abort to a *retry* qualifies.
+  if (
+    (status ?? 0) !== 401 &&
+    /abort(?:ed)?[^\n]{0,40}retry|retry[^\n]{0,40}abort(?:ed)?/i.test(text)
+  ) {
+    return "model";
+  }
   if (status === 401 || status === 403) {
     return "auth";
   }

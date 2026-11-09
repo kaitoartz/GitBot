@@ -56,6 +56,28 @@ test("a genuinely malformed request still does not rotate", () => {
 
 test("an unrecognized error stays unknown so a typo cannot cause a model hop", () => {
   assert.equal(classifyError({ status: 418, message: "short and stout" }), "unknown");
+  assert.equal(classifyError({ message: "something we have never seen before" }), "unknown");
+});
+
+// --- "Aborted Retry": OpenCode gave up on a retry and the group used to freeze ---
+
+test("an aborted retry rotates: the route is dead for this turn", () => {
+  // The Frontend BUG-11 case, verbatim: the UI shows the model in front.
+  assert.equal(classifyError({ message: "magpie/auto/qwen3.8-27b: Aborted Retry" }), "model");
+  assert.equal(classifyError({ message: "Aborted Retry" }), "model");
+  assert.equal(classifyError({ message: "retry aborted after 3 attempts" }), "model");
+  assert.equal(classifyError({ message: "Request was aborted during retry" }), "model");
+});
+
+test("a plain user abort does not rotate", () => {
+  // The user pressing stop must not send the group to another model.
+  assert.equal(classifyError({ message: "Aborted" }), "unknown");
+  assert.equal(classifyError({ message: "Request aborted" }), "unknown");
+  assert.equal(classifyError({ message: "The operation was aborted" }), "unknown");
+});
+
+test("a real 401 stays auth even when the wording mentions a retry", () => {
+  assert.equal(classifyError({ message: "unauthorized: Aborted Retry", status: 401 }), "auth");
 });
 
 test("a dead route rotates:403 permission_error is not account auth", () => {

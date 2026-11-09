@@ -582,6 +582,9 @@ async function sendTurnPrompt(
  */
 async function failoverFromStreamError(store: SessionStore, err: any): Promise<boolean> {
   if (store.status !== "running" || store.turnHadOutput || !store.turnRequest) return false;
+  // Our own abort (retry escalation, degenerate output, stalled turn) comes
+  // back as an error. Rotating on it would skip a healthy model.
+  if (store.selfAbortUntil && Date.now() < store.selfAbortUntil) return false;
 
   const target = resolveModelTarget(store.model, store.routing?.index ?? groupStartIndex(store));
   if (!target || target.kind !== "group") return false;
@@ -688,6 +691,9 @@ function currentTarget(store: SessionStore): ModelTarget | undefined {
  */
 async function noteRetry(store: SessionStore, status: OpenCodeRetryStatus): Promise<void> {
   if (store.status !== "running") return;
+  // An abort GitBot issued itself reports back as a retry event. It is not a
+  // provider failure, so it must not escalate into a rotation.
+  if (store.selfAbortUntil && Date.now() < store.selfAbortUntil) return;
 
   const message =
     typeof status?.message === "string" && status.message.trim()
@@ -737,6 +743,10 @@ async function escalateRetry(
     }
 
     store.recoverUntil = Date.now() + RECOVER_WINDOW_MS;
+    // The abort below comes back as an "Aborted Retry" error. That failure is
+    // ours, not the model's: rotating on it would skip the model we are
+    // handing the turn to.
+    store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
     const client = await getClientForDir(store.repoPath);
     try {
       if (store.sdkSessionId) {
@@ -1188,6 +1198,7 @@ export async function reconcileTurnStatus(
     // and settle, or the bot spins "Thinking…" until the server is restarted.
     const silentMs = Date.now() - (store.lastEventAt ?? store.turnStartedAt!);
     console.warn(`[watchdog] ${store.gitbotId}: busy ${Math.round(silentMs / 60000)}m sin eventos; abortando turno colgado`);
+    store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
     await abortSession(store.sdkSessionId!, store.repoPath).catch(() => {});
     finalizeTurn(store);
     return true;
@@ -1415,6 +1426,9 @@ async function consumeEventStream(client: any, directory: string) {
                 console.warn(`[routing] ${store.gitbotId}: salida degenerada (andamiaje <result> vacio); rotando y abortando`);
                 const target = resolveModelTarget(store.model, store.routing?.index ?? groupStartIndex(store));
                 tryFailover(store, target, "model", "degenerate-output", "model echoed empty <result> scaffolds instead of answering");
+                // The abort reports back as an "Aborted Retry" error: ours, not
+                // the model's. Mark it so it cannot trigger a second rotation.
+                store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
                 void getClientForDir(store.repoPath)
                   .then((c) => c.session.abort({ path: { id: store.sdkSessionId! } }))
                   .catch(() => { /* the stream dying is the point */ });

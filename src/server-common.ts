@@ -329,11 +329,18 @@ export interface SessionStore {
    */
   retry?: { attempt: number; message: string; since: number };
   /**
-   * Epoch ms until which `idle` events are ignored. Breaking a retry loop means
+   * Epoch ms until which idle events are ignored. Breaking a retry loop means
    * aborting the session, and that abort emits its own idle — closing the turn
    * on it would report "done" for a reply that was never written.
    */
   recoverUntil?: number;
+  /**
+   * Epoch ms until which errors are ignored, for the same reason: an abort
+   * GitBot issued itself (retry escalation, degenerate output, stalled turn)
+   * comes back as an "Aborted Retry" error. Rotating on that would skip a
+   * healthy model — the failure was ours, not the model's.
+   */
+  selfAbortUntil?: number;
   /**
    * Assistant messages whose `error` GitBot already acted on. `message.updated`
    * repeats for every part of a message, so the same failure would otherwise be
