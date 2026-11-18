@@ -499,12 +499,14 @@ export default function RoutingGroupEditor({
               <div className="routing-model-list">
                 {models.map((ref, index) => {
                   const spent = group?.spentToday?.[ref] ?? 0;
+                  const vision = catalog.find((m) => m.ref === ref)?.image;
                   return (
                     <div className="routing-model-row" key={ref}>
                       <span className="routing-model-order">{index + 1}</span>
                       <div className="routing-model-main">
                         <code>{ref}</code>
                         <small>
+                          {vision ? "vision · " : ""}
                           {spent > 0 ? `${spent.toLocaleString()} tokens today` : "not used today"}
                           {budgets[ref] ? ` · budget ${Number(budgets[ref]).toLocaleString()}` : ""}
                         </small>

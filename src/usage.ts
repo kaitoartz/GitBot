@@ -124,8 +124,13 @@ export async function initContextLimits(client: any): Promise<void> {
   } catch (err: any) {
     console.warn("[usage] failed to load model info:", err.message);
   }
-  contextLimitsCache = cache;
-  modelInfoCache = info;
+  // A failed refresh must not wipe the last good snapshot: an empty map here
+  // means the fetch threw, not that the provider serves no models. Only swap
+  // when something loaded (or nothing was ever loaded, first call).
+  if (info.size > 0 || contextLimitsCache === null) {
+    contextLimitsCache = cache;
+    modelInfoCache = info;
+  }
 }
 
 /** Context limit for providerID/modelID; null when unknown (UI hides the pct). */

@@ -4591,6 +4591,18 @@ button.file-chip:hover {
 
 /* The profile action is a sibling of the bot selection button. */
 .bot-row-wrap { position: relative; min-width: 0; }
+/* Drag & drop reorder: the dragged row dims, the drop target gets a line
+   above it marking where the row will land. */
+.bot-row-wrap.dragging { opacity: 0.35; }
+.bot-row-wrap.drag-over::before {
+  content: "";
+  position: absolute;
+  inset: -3px 4px auto 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  z-index: 2;
+}
 .bot-row-wrap .bot-row { padding-right: 40px; }
 .bot-profile-btn {
   position: absolute;
@@ -4899,9 +4911,11 @@ button.file-chip:hover {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  right: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(600px, 90vw);
   z-index: 30;
-  max-height: 240px;
+  max-height: 280px;
   overflow-y: auto;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -4913,9 +4927,9 @@ button.file-chip:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-4);
   width: 100%;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   background: transparent;
   border: 0;
   color: var(--text);
@@ -4923,19 +4937,26 @@ button.file-chip:hover {
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .model-combobox-option:hover,
 .model-combobox-option.selected { background: rgb(127 127 127 / 0.1); }
 
 .model-combobox-id {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--font-mono, monospace);
 }
 
 .model-combobox-tier {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.model-combobox-vision {
   flex: none;
   padding: 1px 6px;
   border: 1px solid var(--border);
@@ -5405,6 +5426,8 @@ button.file-chip:hover {
 .routing-lane-chip.is-on small { opacity: 1; }
 .routing-lane-chip:disabled { opacity: 0.5; cursor: default; }
 
+.composer-routing { position: relative; min-width: 0; }
+
 .composer-routing-badge {
   display: inline-flex;
   align-items: center;
@@ -5417,11 +5440,52 @@ button.file-chip:hover {
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: nowrap;
+  cursor: pointer;
 }
+.composer-routing-badge:hover,
+.composer-routing-badge.is-active { color: var(--text); border-color: var(--border-strong, var(--border)); }
 
 .composer-routing-badge b { color: var(--text); font-weight: 600; }
 .composer-routing-model { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .composer-routing-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+
+.composer-routing-menu {
+  width: min(320px, calc(100vw - 48px));
+  max-height: 380px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.composer-routing-menu-group {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: var(--text-xs);
+}
+.composer-routing-menu .composer-routing-menu-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.composer-permission-menu button[role="menuitemradio"][aria-checked="true"] .composer-routing-menu-dot {
+  background: var(--accent);
+  opacity: 1;
+}
+.composer-permission-menu button[role="menuitemradio"] .composer-permission-option-copy code {
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.composer-permission-menu button[role="menuitemradio"] .composer-permission-option-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-permission-menu button[role="menuitemradio"] .composer-permission-option-copy,
+.composer-permission-menu button[role="menuitemradio"] .composer-permission-option-copy small { min-width: 0; }
 
 @media (max-width: 620px) {
   .routing-model-row { grid-template-columns: 18px minmax(0, 1fr) 28px 28px 28px; }

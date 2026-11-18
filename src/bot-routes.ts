@@ -111,7 +111,17 @@ export async function handleBotRoutes(
     const models = catalog.models
       .filter((id) => !q || id.toLowerCase().includes(q))
       .slice(0, 500)
-      .map((id) => ({ id, ref: `${provider}/${id}` }));
+      .map((id) => {
+        // Vision/PDF flags ride along so the picker can badge what a model
+        // accepts. `image` omitted when the provider list has not loaded:
+        // unknown must not read as "no vision".
+        const info = getModelInfo(provider, id);
+        return {
+          id,
+          ref: `${provider}/${id}`,
+          ...(info ? { image: info.image, pdf: info.pdf } : {}),
+        };
+      });
     jsonOk(res, {
       provider,
       models,
@@ -734,7 +744,28 @@ export async function handleBotRoutes(
         : thread.agent === "opencode"
           ? await loadOpencodeHistory(thread.sdkSessionId, thread.repoPath)
           : await loadTranscript(thread.sdkSessionId, thread.repoPath);
-    jsonOk(res, { messages });
+    // Polling an empty array cannot tell "no turn ever ran on this thread"
+    // from "a turn is running and has not spoken yet" — both answer []. An
+    // orchestrator that delegates through the API reads exactly this endpoint
+    // to wait for a deliverable, so the state has to be explicit.
+    const active = [...sessions.values()].find((s) => s.threadId === thread.id) as any;
+    const state =
+      active?.status === "running"
+        ? "running"
+        : thread.sdkSessionId
+          ? "idle"
+          : "not_started";
+    jsonOk(res, {
+      messages,
+      state,
+      ...(state === "running" && active?.turnStartedAt ? { turnStartedAt: active.turnStartedAt } : {}),
+      ...(state === "running" && active?.pendingPermissions?.size
+        ? { pendingPermissions: active.pendingPermissions.size }
+        : {}),
+      ...(state === "not_started"
+        ? { howToStart: `POST /chat { threadId: "${thread.id}", prompt }` }
+        : {}),
+    });
     return true;
   }
 

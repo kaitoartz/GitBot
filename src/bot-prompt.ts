@@ -46,6 +46,20 @@ export function botSystemPrompt(preset: NonNullable<SessionStore["botPreset"]>):
     );
   }
   if (skills) lines.push("", skills);
+  // Bots that orchestrate speak to GitBot over its own HTTP API, and nothing
+  // else in their context says what that API looks like: a bot that guesses
+  // endpoints creates threads nobody ever prompts and reports work it did not
+  // do. Five lines is cheaper than a lost turn. The base URL is the server
+  // that launched this turn (default port; the user may have chosen another).
+  lines.push(
+    "",
+    "GITBOT HTTP API (the server running you; default http://127.0.0.1:3000):",
+    "POST /threads {botId} → thread.id · POST /chat {threadId, prompt} starts a",
+    "turn and returns at once · GET /threads/:id/messages → {messages, state},",
+    "state not_started | running | idle · GET /runs · GET /permissions.",
+    "Never claim a delegation succeeded unless POST /chat answered 200; if a",
+    "delegated bot is waiting for approval, say so instead of retrying.",
+  );
   return lines.join("\n");
 }
 

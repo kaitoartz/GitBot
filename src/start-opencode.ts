@@ -317,8 +317,8 @@ export async function runAgent(store: SessionStore): Promise<void> {
     const startIndex = groupStartIndex(store);
     let target = resolveModelTarget(store.model, startIndex);
     target = skipSpentModels(store, target);
-    const modelParam = target ? { providerID: target.providerID, modelID: target.modelID } : undefined;
-    const modelLabel = target?.model;
+    let modelParam = target ? { providerID: target.providerID, modelID: target.modelID } : undefined;
+    let modelLabel = target?.model;
     store.activeModel = target?.model;
     if (target?.kind === "group") store.routing = { groupId: target.group.id, index: target.index };
 
@@ -332,17 +332,19 @@ export async function runAgent(store: SessionStore): Promise<void> {
 
     // Gate binaries on what the model actually declares. Unknown capabilities
     // (older providers, no cache) degrade to "try it" rather than blocking.
+    // A group skips entries that cannot take them instead of dying on the
+    // first one; only a direct model with no compatible entry fails here.
     const binary = pending.filter((a) => a.kind === "image");
     if (binary.length && modelParam) {
-      const info = getModelInfo(modelParam.providerID, modelParam.modelID);
       const images = binary.filter((a) => a.mime.startsWith("image/"));
       const pdfs = binary.filter((a) => a.mime === "application/pdf");
-      if (info && images.length && !info.image) {
-        throw new Error(`Model ${modelLabel} does not accept image attachments`);
-      }
-      if (info && pdfs.length && !info.pdf) {
-        throw new Error(`Model ${modelLabel} does not accept PDF attachments`);
-      }
+      const need = { images: images.length > 0, pdfs: pdfs.length > 0 };
+      target = skipIncompatibleModels(store, target, need);
+      // The skip may have moved the group: re-derive what the turn will send.
+      modelParam = target ? { providerID: target.providerID, modelID: target.modelID } : undefined;
+      modelLabel = target?.model;
+      store.activeModel = target?.model;
+      if (target?.kind === "group") store.routing = { groupId: target.group.id, index: target.index };
     }
     const fileParts = await Promise.all(binary.map(filePartFor));
 
@@ -409,6 +411,32 @@ function skipSpentModels(store: SessionStore, initial: ModelTarget | undefined):
   let target = initial;
   for (;;) {
     if (!target || target.kind !== "group") return target;
+
+    // A shared lane under cooldown is out for the whole upstream account, not
+    // just for the model that reported the failure. New threads start at
+    // index 0, so without this check every fresh conversation burns the first
+    // hop (and its retry window) re-learning the same quota answer.
+    const lane = sharedLaneOf(target.model);
+    if (laneIsCooling(lane)) {
+      const stepped = tryFailover(
+        store,
+        target,
+        "quota",
+        "lane_cooldown",
+        `${lane} is cooling down after a quota failure`,
+      );
+      if (stepped.target) {
+        target = stepped.target;
+        continue;
+      }
+      if (stepped.exhausted) {
+        throw new Error(
+          `Routing group "${target.group.name}" has no usable model right now (${lane} is out of quota)`,
+        );
+      }
+      return target;
+    }
+
     const budget = target.group.dailyTokenBudgets?.[target.model];
     if (!budget || budget <= 0) return target;
     const spent = getSpentToday(target.model);
@@ -432,14 +460,106 @@ function skipSpentModels(store: SessionStore, initial: ModelTarget | undefined):
   }
 }
 
+/** What binaries a turn carries: images and/or PDFs. */
+type Binaries = { images: boolean; pdfs: boolean };
+
+/** Scans OpenCode `FilePartInput`s (and the legacy `{url}` shape) for binaries. */
+function binariesInParts(parts: any[]): Binaries {
+  let images = false;
+  let pdfs = false;
+  for (const part of parts ?? []) {
+    if (part?.type !== "file") continue;
+    const mime = String(part.mime ?? "");
+    if (mime.startsWith("image/")) images = true;
+    else if (mime === "application/pdf") pdfs = true;
+  }
+  return { images, pdfs };
+}
+
+/**
+ * Why this target cannot take the given binaries ("image" | "PDF"), or null
+ * when it can. Unknown capabilities (provider list not loaded) also return
+ * null: the request is tried rather than blocked, matching the old gate.
+ */
+function binariesRejection(target: ModelTarget | undefined, need: Binaries): "image" | "PDF" | null {
+  if (!target || (!need.images && !need.pdfs)) return null;
+  const info = getModelInfo(target.providerID, target.modelID);
+  if (!info) return null;
+  if (need.images && !info.image) return "image";
+  if (need.pdfs && !info.pdf) return "PDF";
+  return null;
+}
+
+/**
+ * Skips group entries that cannot take this turn's binaries, before the
+ * request is sent — the attachments are already resolved, so the turn has to
+ * land on a model that accepts them. A direct model (or a group with nowhere
+ * to go: onError:"fail", a single entry, exhaustion) throws a readable error
+ * instead of letting the provider reject the whole call.
+ */
+function skipIncompatibleModels(
+  store: SessionStore,
+  initial: ModelTarget | undefined,
+  need: Binaries,
+): ModelTarget | undefined {
+  let target = initial;
+  for (;;) {
+    const rejected = binariesRejection(target, need);
+    if (!rejected) return target;
+    const label = target?.model ?? "The model";
+    if (!target || target.kind !== "group") {
+      throw new Error(`Model ${label} does not accept ${rejected} attachments`);
+    }
+    const stepped = tryFailover(
+      store,
+      target,
+      "model",
+      "model",
+      `does not accept ${rejected} attachments`,
+    );
+    if (stepped.target) {
+      target = stepped.target;
+      continue;
+    }
+    throw new Error(
+      stepped.exhausted
+        ? `Routing group "${target.group.name}" has no model that accepts ${rejected} attachments`
+        : `Model ${label} does not accept ${rejected} attachments`,
+    );
+  }
+}
+
 /** The SDK wraps server errors as `{ name, data: { message, kind } }`. */
 function promptErrorMessage(err: any): string {
-  return (
+  const raw = (
     err?.data?.message ||
     err?.message ||
     err?.detail ||
     (typeof err === "string" ? err : "Prompt failed")
   );
+  return humanizeContextError(raw);
+}
+
+/**
+ * Replaces a confusing provider message with an actionable one. Cloudflare
+ * Workers AI reports context overflow with numbers that speak for themselves
+ * ("estimated ... tokens (51500) exceeded this model context window limit
+ * (32768)") but some wrappers append "this is a request-body byte limit",
+ * which sends the user to compact the wrong thing. When the message carries a
+ * context-window overrun, the hint is rebuilt around what actually helps:
+ * a shorter history, smaller outputs, or a model with a bigger window.
+ */
+export function humanizeContextError(message: string): string {
+  if (!/context window limit|context length|token limit exceeded|maximum context length|too many tokens|exceed(?:ed|s)? .{0,30}context/i.test(message)) {
+    return message;
+  }
+  const numbers = message.match(/(\d[\d,._]*)\s*\)?\s*(?:exceeded|[><])[^(\d]*\(?\s*(\d[\d,._]*)/i);
+  const used = numbers?.[1];
+  const limit = numbers?.[2];
+  const head = used && limit
+    ? `El historial + la salida reservada (${used} tokens) no entran en la ventana del modelo (${limit}).`
+    : "El historial + la salida reservada no entran en la ventana de contexto del modelo.";
+  return `${head} Reintentar no lo arregla: compactá la conversación (o abrí una nueva con un resumen corto), bajá max_tokens, recortá tool results/imágenes — o rotá a un modelo con ventana mayor.`;
 }
 
 /** Only send the reasoning variant to models that declare it. */
@@ -447,6 +567,35 @@ function resolveVariant(store: SessionStore, target: ModelTarget | undefined): s
   if (!store.variant || !target) return undefined;
   const info = getModelInfo(target.providerID, target.modelID);
   return info?.variants.includes(store.variant) ? store.variant : undefined;
+}
+
+/**
+ * Lanes del gateway que comparten una sola cuenta upstream. Verificado contra
+ * Magpie: la lane `antigravity` es un único pool de Gemini Code Assist, así que
+ * cuando una entrada se queda sin cuota (o el upstream contesta "overloaded")
+ * las demás también están fuera durante un rato. Rotar por las cinco gasta
+ * cinco llamadas y medio minuto para aprender lo mismo.
+ *
+ * Otras lanes (antseed, nvidia, openrouter, auto…) no se listan a propósito:
+ * ahí cada modelo tiene su propia cuota y saltarse los sanos sería un error.
+ */
+const SHARED_LANES = new Set(["antigravity"]);
+/** Cuánto tiempo se da por fuera a una lane compartida tras un fallo de cuota. */
+const LANE_COOLDOWN_MS = 10 * 60_000;
+/** lane → epoch ms hasta el que no vale la pena intentarla. */
+const laneCooldown = new Map<string, number>();
+
+/** The shared lane of a "provider/lane/model" ref, when that lane is shared. */
+function sharedLaneOf(modelRef: string | undefined): string | undefined {
+  if (!modelRef) return undefined;
+  const parts = modelRef.split("/");
+  if (parts.length < 3) return undefined;
+  return SHARED_LANES.has(parts[1]) ? parts[1] : undefined;
+}
+
+function laneIsCooling(lane: string | undefined): boolean {
+  if (!lane) return false;
+  return (laneCooldown.get(lane) ?? 0) > Date.now();
 }
 
 /**
@@ -467,13 +616,26 @@ function tryFailover(
   const group = target.group;
   if (group.onError === "fail" || group.models.length <= 1) return {};
 
-  const nextIndex = target.index + 1;
+  // A quota/overload failure on a shared lane takes the whole lane out: mark
+  // it before stepping so the loop below can skip its siblings too.
+  if (kind === "quota" || kind === "daily" || kind === "provider") {
+    const lane = sharedLaneOf(target.model);
+    if (lane) laneCooldown.set(lane, Date.now() + LANE_COOLDOWN_MS);
+  }
+
+  let nextIndex = target.index + 1;
+  const skipped: string[] = [];
+  while (nextIndex < group.models.length && laneIsCooling(sharedLaneOf(group.models[nextIndex]))) {
+    skipped.push(group.models[nextIndex]);
+    nextIndex++;
+  }
   if (nextIndex >= group.models.length) {
     emitEvent(store, "agent_failover_exhausted", {
       group: group.id,
       name: group.name,
       reason,
       detail,
+      ...(skipped.length ? { skipped } : {}),
       attempts: group.models.slice(0, target.index + 1).map((model) => ({
         model,
         reason: model === target.model ? reason : "unavailable",
@@ -497,8 +659,12 @@ function tryFailover(
     detail,
     index: nextIndex,
     total: group.models.length,
+    ...(skipped.length ? { skipped } : {}),
   });
-  console.log(`[routing] ${group.id}: ${target.model} -> ${next.model} (${reason}: ${detail})`);
+  console.log(
+    `[routing] ${group.id}: ${target.model} -> ${next.model} (${reason}: ${detail})` +
+      (skipped.length ? ` [skipeadas: ${skipped.join(", ")}]` : ""),
+  );
   return { target: next };
 }
 
@@ -532,6 +698,31 @@ async function sendTurnPrompt(
   let lastMessage = "Prompt failed";
 
   for (;;) {
+    // A rotation can land on a model that cannot take the binaries this
+    // request already carries (images resolved at turn start). Re-check on
+    // every hop: sending anyway makes the provider reject the whole call and
+    // the group burns an entry for a failure it could have skipped.
+    const rejected = binariesRejection(target, binariesInParts(request.parts));
+    if (rejected) {
+      const stepped = tryFailover(
+        store,
+        target,
+        "model",
+        "model",
+        `does not accept ${rejected} attachments`,
+      );
+      if (stepped.target) {
+        target = stepped.target;
+        continue;
+      }
+      return {
+        ok: false,
+        message:
+          stepped.exhausted && target?.kind === "group"
+            ? `Routing group "${target.group.name}" has no model that accepts ${rejected} attachments`
+            : `Model ${target?.model ?? store.activeModel ?? "The model"} does not accept ${rejected} attachments`,
+      };
+    }
     const variant = resolveVariant(store, target);
     const forced = forcedFailure(target);
     const result = forced
@@ -662,9 +853,9 @@ interface OpenCodeRetryStatus {
 }
 
 /** How many retries of the *same* error before GitBot stops waiting for it. */
-const RETRY_MAX_ATTEMPTS = 4;
+const RETRY_MAX_ATTEMPTS = 2;
 /** How long a retry streak may last before GitBot stops waiting for it. */
-const RETRY_MAX_MS = 90_000;
+const RETRY_MAX_MS = 30_000;
 /** Window in which idle events belong to the abort GitBot issued, not the reply. */
 const RECOVER_WINDOW_MS = 8_000;
 
@@ -707,13 +898,14 @@ async function noteRetry(store: SessionStore, status: OpenCodeRetryStatus): Prom
   const target = currentTarget(store);
   const kind = classifyError({ message }, target?.providerID, target?.kind === "group" ? target.group : undefined);
   const permanent = kind === "model" || kind === "auth" || kind === "fatal";
+  const shown = humanizeContextError(message);
 
   // Tell the client why nothing is arriving yet: a silent retry looks exactly
   // like a hung model, which is what made this hard to diagnose.
-  emitEvent(store, "status", { status: "retry", attempt, message });
+  emitEvent(store, "status", { status: "retry", attempt, message: shown });
 
   if (!permanent && attempt < RETRY_MAX_ATTEMPTS && Date.now() - since < RETRY_MAX_MS) return;
-  await escalateRetry(store, message, kind, target);
+  await escalateRetry(store, shown, kind, target);
 }
 
 /**
@@ -738,7 +930,18 @@ async function escalateRetry(
     const label = target?.model ?? store.activeModel ?? "The model";
     const stepped = tryFailover(store, target, kind, kind, message);
     if (!stepped.target || !store.turnRequest) {
-      finishWithError(store, `${label} is stuck retrying: ${clip(message, 400)}`);
+      // "Stuck" only names the symptom; if the group rotated through its
+      // entries (or was a single one) the real conclusion is the group ran
+      // out — the label a lone message like this was hiding.
+      if (stepped.exhausted && target?.kind === "group") {
+        finishWithError(store, `Routing group "${target.group.name}" exhausted: ${clip(message, 400)}`);
+      } else if (kind === "provider") {
+        // Nothing to rotate to and the route is not at fault: saying "stuck"
+        // would blame the model for a provider that is merely busy.
+        finishWithError(store, `${label} is unavailable right now: ${clip(message, 300)} — retry in a moment or switch models.`);
+      } else {
+        finishWithError(store, `${label} is stuck retrying: ${clip(message, 400)}`);
+      }
       return;
     }
 
@@ -1326,10 +1529,7 @@ async function consumeEventStream(client: any, directory: string) {
 
       let store = findStoreByOpencodeSdkId(sdkSessionId);
       if (!store) {
-        // First event from a not-yet-mapped session: kick off the parent walk
-        // in the background and drop this event. Awaiting here would stall the
-        // for-await loop and back up every other session's events behind one
-        // SDK round-trip. By the next event from this child, the cache is warm.
+        console.log(`[event-stream] resolving parent store for unknown session ${sdkSessionId} (type: ${type})`);
         void resolveParentStore(client, sdkSessionId);
         continue;
       }

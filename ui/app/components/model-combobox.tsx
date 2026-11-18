@@ -143,6 +143,11 @@ export default function ModelCombobox({
               onClick={() => pick(m.ref)}
             >
               <span className="model-combobox-id">{m.id}</span>
+              {m.image ? (
+                <span className="model-combobox-vision" title="Accepts image input">
+                  vision
+                </span>
+              ) : null}
               {isFreeRef(m.ref) ? <span className="model-combobox-tier">free</span> : null}
             </button>
           ))}

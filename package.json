@@ -26,6 +26,7 @@
     "check": "npm run typecheck && npm run build:ui",
     "dev": "tsx src/index.ts",
     "catalog": "node scripts/magpie-catalog.mjs --probe",
+    "check-models": "node scripts/check-magpie.mjs",
     "deploy": "node scripts/deploy.mjs",
     "release": "npm run build && npm run deploy",
     "team": "node scripts/gitbot-team.mjs --preset scripts/presets/team-webapp.json",

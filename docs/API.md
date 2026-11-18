@@ -108,7 +108,7 @@ A thread is one conversation between a bot and a folder.
 | `GET` | `/threads/:id` | `{ thread }` |
 | `PATCH` | `/threads/:id` | Update a thread, e.g. `{ title }` |
 | `DELETE` | `/threads/:id` | Delete the thread. The agent's own transcript stays on disk |
-| `GET` | `/threads/:id/messages` | `{ messages }` - history read from the transcript of the agent the thread runs on. OpenCode messages carry the agent's `id` |
+| `GET` | `/threads/:id/messages` | `{ messages, state }` - history read from the transcript of the agent the thread runs on. OpenCode messages carry the agent's `id`. `state` is `not_started` (no turn ever ran here), `running` (with `turnStartedAt` and `pendingPermissions` when it is blocked on an approval) or `idle`; poll it instead of treating an empty `messages` array as "still thinking" |
 | `POST` | `/threads/:id/revert` | Stage an OpenCode rewind to a user message. Body: `{ messageID, partID? }`. The target and everything after it disappear when the next prompt is sent |
 | `POST` | `/threads/:id/unrevert` | Cancel a staged rewind before the next prompt commits it |
 | `GET` | `/threads/:id/usage` | [Usage](#usage) report for OpenCode threads, `null` otherwise |

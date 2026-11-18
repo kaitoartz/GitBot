@@ -179,6 +179,10 @@ export type CatalogModel = {
   id: string;
   /** Ready to store in a group: "provider/id". */
   ref: string;
+  /** Model declares image input. Omitted when capabilities are unknown. */
+  image?: boolean;
+  /** Model declares PDF input. Omitted when capabilities are unknown. */
+  pdf?: boolean;
 };
 
 /** Live catalog straight from the provider (Magpie), not opencode.json. */
@@ -477,6 +481,13 @@ export function importAgent(name: string, repoPath?: string) {
   }>("/bots/import-agent", {
     method: "POST",
     body: JSON.stringify({ name, ...(repoPath ? { repoPath } : {}) }),
+  });
+}
+
+export function patchThread(id: string, body: Record<string, unknown>) {
+  return req<{ thread: unknown }>(`/threads/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
   });
 }
 

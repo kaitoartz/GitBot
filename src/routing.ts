@@ -279,11 +279,25 @@ export function isGroupRef(model: string | undefined): boolean {
 }
 
 function parseModelRef(ref: ModelRef): { providerID: string; modelID: string } {
-  const slash = ref.indexOf("/");
-  if (slash <= 0 || slash === ref.length - 1) {
+  let cleanRef = ref;
+  if (cleanRef.startsWith("commandcode-plan/")) {
+    cleanRef = `auto/${cleanRef.slice("commandcode-plan/".length)}`;
+  }
+  // NOTA (verificado contra ~/.config/opencode/opencode.jsonc y contra el
+  // gateway en vivo): el proveedor OpenCode se llama "magpie" y sus modelos
+  // de Cloudflare viven anidados con la ruta COMPLETA como clave:
+  //   "magpie": { "model": { "cloudflare-workers-ai/@cf/qwen/...": {...} } }
+  // La ref válida es por tanto providerID="magpie" + modelID=resto completo
+  // ("cloudflare-workers-ai/@cf/qwen/..."), que es justo lo que produce el
+  // split del primer slash de abajo. Cualquier reescritura previa (aplanar a
+  // guiones, quitar "magpie/", cambiar el provider) rompe la búsqueda y
+  // provoca "Model not found". No tocar: las variantes se probaron con
+  // scripts/routing-cf.test.mjs y curl directo al gateway.
+  const slash = cleanRef.indexOf("/");
+  if (slash <= 0 || slash === cleanRef.length - 1) {
     throw new Error(`Invalid model "${ref}": expected "provider/model"`);
   }
-  return { providerID: ref.slice(0, slash), modelID: ref.slice(slash + 1) };
+  return { providerID: cleanRef.slice(0, slash), modelID: cleanRef.slice(slash + 1) };
 }
 
 export type ModelTarget =
@@ -407,6 +421,31 @@ export function classifyError(
   ) {
     return "model";
   }
+  // El request no entra en lo que esta entrada acepta por tamaño de input, no
+  // por ventana de contexto declarada: el tope de la capa gratuita de un peer
+  // ("This seller serves a new buyer's first 3 free requests up to 32000 input
+  // tokens; this one has about 57805") o un prompt demasiado largo para la
+  // ruta. Reintentar no achica la conversación, así que rota a la siguiente
+  // entrada (a menudo de pago o con más margen). Antseed usa 403 para esto, por
+  // eso va antes del 403→auth: como `auth` no rota, el turno moría en la
+  // primera entrada gratuita aunque el grupo tuviera modelos sanos detrás.
+  if (
+    /input tokens|shorter conversation|prompt is too long|input is too long|maximum input|reduce the (?:length|size)/.test(text)
+  ) {
+    return "model";
+  }
+  // Sobrecarga transitoria del proveedor ("Provider is overloaded", 503,
+  // "temporarily unavailable"). OpenCode ya reintenta por su cuenta y
+  // `noteRetry` espera esa ventana; cuando se agota, la entrada siguiente del
+  // grupo puede responder. Sin esta rama el mensaje no traía status y caía en
+  // `unknown`, que no rota: el turno terminaba en "is stuck retrying: Provider
+  // is overloaded" con modelos sanos en el grupo. Va antes del 401/403 porque
+  // un gateway puede envolver la sobrecarga en un 403.
+  if (
+    /provider is overloaded|overloaded|server is busy|temporarily unavailable|service unavailable|bad gateway|upstream (?:error|timeout|unavailable)/.test(text)
+  ) {
+    return "provider";
+  }
   if (status === 401 || status === 403) {
     return "auth";
   }
@@ -428,8 +467,24 @@ export function classifyError(
   if (
     status === 404 ||
     status === 410 ||
-    /knows no model|model (?:not found|does not exist)|invalid model|unsupported model|context length|token limit exceeded|no longer supported|please migrate|unsupported client/.test(text)
+    /knows no model|model (?:not found|does not exist)|invalid model|unsupported model|no longer supported|please migrate|unsupported client/.test(text)
   ) {
+    return "model";
+  }
+  // El proveedor rechazó *este* prompt por su filtro de contenido: "Invalid
+  // prompt: your prompt was flagged as potentially violating our usage policy"
+  // (OpenAI/Copilot, code invalid_prompt). El historial no cambia al
+  // reintentar y otro proveedor sí lo acepta, así que rota en vez de cerrar el
+  // turno con el error de moderación de una sola ruta.
+  if (/flagged as potentially violating|invalid_prompt/.test(text)) {
+    return "model";
+  }
+  // Contexto desbordado: el historial + la salida máxima no entran en la
+  // ventana del modelo ("exceeded this model context window limit (32768)",
+  // "context length", "token limit exceeded"). Reintentar no puede funcionar
+  // — el historial no se achica solo — así que rota a la siguiente entrada
+  // (que puede tener ventana mayor) o cierra el turno con la razón real.
+  if (/context window limit|context length|token limit exceeded|maximum context length|too many tokens|exceed(?:ed|s)? .{0,30}context/.test(text)) {
     return "model";
   }
   if (status === 400) {

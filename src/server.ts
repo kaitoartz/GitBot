@@ -28,14 +28,14 @@ import {
   type BotPreset,
 } from "./server-common";
 import { initAgent as initClaudeCode, runAgent as runClaudeCode, listSessions as listClaudeSessions, loadTranscript } from "./start-claude-code";
-import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOpencode, listSessions as listOpencodeSessions, getSessionHistory, abortSession as opencodeAbort, respondPermission as opencodePermission, reconcileTurnStatus } from "./start-opencode";
+import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOpencode, listSessions as listOpencodeSessions, getSessionHistory, abortSession as opencodeAbort, respondPermission as opencodePermission, reconcileTurnStatus, getOpencodeClientForDir } from "./start-opencode";
 import { initAgent as initCodex, runAgent as runCodex, listSessions as listCodexSessions, loadTranscript as loadCodexTranscript } from "./start-codex";
 import { handleBotRoutes } from "./bot-routes";
 import { handleMarketplaceRoutes } from "./marketplace-proxy";
 import { getBot, getThread, touchThread, updateThread, botNeedsSetup, DEFAULT_BOT_AGENT, dataDir } from "./bot-store";
 import { botPermissionToSession } from "./server-common";
 import { resolveAttachments, publicAttachment, mentionText, filePartFor, type PendingAttachment } from "./attachments";
-import { getModelInfo } from "./usage";
+import { getModelInfo, initContextLimits } from "./usage";
 import { uiFileFor } from "./static-ui";
 import { refreshAllDynamicGroups } from "./routing";
 import { resolveSkills } from "./skills";
@@ -654,6 +654,13 @@ export async function start(network: string = "local", portOverride?: number, ca
           refreshAllDynamicGroups().catch((err) =>
             console.warn("[routing] periodic refresh failed:", err?.message),
           );
+          // Capabilities (vision/PDF/context window) come from OpenCode's
+          // config.providers(): a model added or changed while running would
+          // otherwise keep the startup snapshot until the next restart. The
+          // refresh is cheap and fails silently — the last good cache stays.
+          getOpencodeClientForDir("")
+            .then((client) => initContextLimits(client))
+            .catch((err) => console.warn("[usage] capability refresh failed:", err?.message));
         }, refreshMs)
       : null;
   timer?.unref?.();

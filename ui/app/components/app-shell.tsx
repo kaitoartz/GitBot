@@ -28,6 +28,7 @@ import ThreadPanel from "./thread-panel";
 import OnboardingFlow from "./onboarding-flow";
 import ThemeButton from "./theme-button";
 import { CreateBotWithAgentModal, ImportModal, ShareModal } from "./share-modals";
+import { ConfirmDeleteThreadModal } from "./confirm-delete-modal";
 import { moveMenuFocus } from "./share-dropdown";
 import { useToast } from "./toast";
 import BotFace from "./bot-face";
@@ -47,6 +48,7 @@ import {
   type BotRun,
 } from "../lib/api";
 import { getAvatarPref, setAvatarPref, resolveAvatar, defaultMascotFor, type AvatarPref } from "../lib/avatar-prefs";
+import { loadBotOrder, saveBotOrder } from "../lib/bot-order";
 import type { Bot, ThreadFull } from "../lib/gitbot";
 import { setupPrompt, type SetupRunKind } from "../lib/setup";
 import { useScrollEdge } from "../lib/use-scroll-edge";
@@ -84,12 +86,17 @@ function needsSetup(bot: Bot) {
   return !!bot.setupInstructions && bot.setupStatus !== "complete";
 }
 
-type Modal = { kind: "share"; bot: Bot; view?: "options" | "code" | "publish" } | { kind: "import" } | { kind: "create-agent" } | null;
+type Modal = { kind: "share"; bot: Bot; view?: "options" | "code" | "publish" } | { kind: "import" } | { kind: "create-agent" } | { kind: "delete-thread"; thread: ThreadFull } | null;
 
 export default function V2() {
   const [bots, setBots] = useState<Bot[]>([]);
   const [botsLoading, setBotsLoading] = useState(true);
   const [botsError, setBotsError] = useState<string | null>(null);
+  // Manual sidebar order (drag & drop). Local-only: the server keeps bots
+  // alphabetical, this is the user's per-browser arrangement of them.
+  const [botOrder, setBotOrder] = useState<string[]>(() => loadBotOrder());
+  const [dragBotId, setDragBotId] = useState<string | null>(null);
+  const [dragOverBotId, setDragOverBotId] = useState<string | null>(null);
   const [threads, setThreads] = useState<ThreadFull[]>([]);
   const [threadsError, setThreadsError] = useState<string | null>(null);
   const [threadsLoading, setThreadsLoading] = useState(true);
@@ -350,9 +357,27 @@ export default function V2() {
   const workThreads = threads.filter((t) => t.kind !== "setup");
 
   const searchText = query.trim().toLowerCase();
+  // The drag order overrides the server's alphabetical order; unknown ids
+  // (new bots, cleared storage) keep their server position at the end.
+  const botRank = new Map(botOrder.map((id, i) => [id, i]));
+  const orderedBots = [...bots].sort(
+    (a, b) => (botRank.get(a.id) ?? Infinity) - (botRank.get(b.id) ?? Infinity),
+  );
   const visibleBots = searchText
-    ? bots.filter((b) => b.name.toLowerCase().includes(searchText))
-    : bots;
+    ? orderedBots.filter((b) => b.name.toLowerCase().includes(searchText))
+    : orderedBots;
+
+  /** Commit a drop: move `dragId` to where `overId` sits, first to last. */
+  function reorderBot(dragId: string, overId: string) {
+    if (dragId === overId) return;
+    const ids = orderedBots.map((b) => b.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(overId);
+    if (from === -1 || to === -1) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    setBotOrder(ids);
+    saveBotOrder(ids);
+  }
 
   const threadSearchText = threadQuery.trim().toLowerCase();
   const visibleThreads = threadSearchText
@@ -798,7 +823,11 @@ export default function V2() {
         return;
       }
     }
-    if (!confirm(`Delete "${thread.title}"? The agent's transcript stays on disk.`)) return;
+    setModal({ kind: "delete-thread", thread });
+  }
+
+  function confirmDeleteThread(thread: ThreadFull) {
+    if (!bot) return;
     deleteThread(thread.id).then(
       () => {
         setThreads((current) => current.filter((candidate) => candidate.id !== thread.id));
@@ -996,7 +1025,35 @@ export default function V2() {
                     const run = runs[b.id];
                     const label = railLabel(b.id);
                     return (
-                      <div className="bot-row-wrap" key={b.id}>
+                      <div
+                        className={`bot-row-wrap${dragBotId === b.id ? " dragging" : ""}${dragOverBotId === b.id && dragBotId !== b.id ? " drag-over" : ""}`}
+                        key={b.id}
+                        draggable={!searchText}
+                        onDragStart={(e) => {
+                          setDragBotId(b.id);
+                          setDragOverBotId(b.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", b.name);
+                        }}
+                        onDragEnter={() => {
+                          if (dragBotId) setDragOverBotId(b.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragBotId) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragBotId) reorderBot(dragBotId, b.id);
+                          setDragBotId(null);
+                          setDragOverBotId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragBotId(null);
+                          setDragOverBotId(null);
+                        }}
+                      >
                         <button
                           type="button"
                           className={`${b.id === bot?.id ? "bot-row selected" : "bot-row"}${label ? " live" : ""}${setupPending ? " needs-setup" : ""}${searchText ? "" : " msg-in"}`}
@@ -1359,8 +1416,12 @@ export default function V2() {
           }}
         />
       )}
-      {modal?.kind === "create-agent" && (
-        <CreateBotWithAgentModal onClose={() => setModal(null)} />
+      {modal?.kind === "delete-thread" && (
+        <ConfirmDeleteThreadModal
+          title={modal.thread.title}
+          onConfirm={() => confirmDeleteThread(modal.thread)}
+          onClose={() => setModal(null)}
+        />
       )}
       <ProfilePanelOverlay open={!!learnMore} className="learn-more-overlay">
         {learnMore && <LearnMorePanel kind={learnMore} onBack={backFromLearnMore} />}

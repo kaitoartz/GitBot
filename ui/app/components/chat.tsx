@@ -40,6 +40,7 @@ import {
   getSessionHistory,
   getSessionStatus,
   patchPermissionMode,
+  patchThread,
   postAbort,
   postChat,
   postPermission,
@@ -735,9 +736,22 @@ export default function Chat({
   } | null>(null);
   const [perms, setPerms] = useState<(PermRequest & { verdict?: boolean })[]>([]);
   const [turnError, setTurnError] = useState<string | null>(null);
+  /** Appends a notice to the ones on screen, keeping the ref in step. */
+  function pushNotice(text: string) {
+    noticesRef.current = [...noticesRef.current, text];
+    setNotices(noticesRef.current);
+  }
+
   /** Failover notices for this turn: model A failed, moved to B. Survives the
    *  end-of-turn history swap so the reason stays visible until the next turn. */
   const [notices, setNotices] = useState<string[]>([]);
+  /** The notices on screen right now, mirrored in a ref: the thread-switch
+   *  effect needs them without waiting for a re-render. */
+  const noticesRef = useRef<string[]>([]);
+  /** Notices belong to the thread that produced them. One chat's failover
+   *  notice used to stay on screen in every other chat, because only a new
+   *  turn cleared them. Each thread keeps its own, and gets them back. */
+  const noticesByThread = useRef<Record<string, string[]>>({});
   // Single "up next" slot: the server runs one turn per thread (a second
   // POST /chat mid-turn is a 409), so follow-ups sent while streaming wait
   // here and flush when the turn ends. One slot — a newer send replaces it.
@@ -791,7 +805,7 @@ export default function Chat({
   } | null>(null);
   const mentionTimer = useRef<number | null>(null);
   const [escapeStopArmed, setEscapeStopArmed] = useState(false);
-  const [activeMenu, setActiveMenu] = useState<"share" | "more" | "permissions" | "reasoning" | null>(null);
+  const [activeMenu, setActiveMenu] = useState<"share" | "more" | "permissions" | "reasoning" | "routing" | null>(null);
   const setShareOpen = useCallback((open: boolean) => setActiveMenu(open ? "share" : null), []);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -799,6 +813,8 @@ export default function Chat({
   const permissionMenuRef = useRef<HTMLDivElement | null>(null);
   const reasoningButtonRef = useRef<HTMLButtonElement | null>(null);
   const reasoningMenuRef = useRef<HTMLDivElement | null>(null);
+  const routingButtonRef = useRef<HTMLButtonElement | null>(null);
+  const routingMenuRef = useRef<HTMLDivElement | null>(null);
   const permissionModesRef = useRef<Record<string, ChatPermissionMode>>({});
   const [permissionModes, setPermissionModes] = useState<Record<string, ChatPermissionMode>>({});
 
@@ -952,6 +968,24 @@ export default function Chat({
   }, [activeMenu]);
 
   useEffect(() => {
+    if (activeMenu !== "routing") return;
+    const frame = window.requestAnimationFrame(() => {
+      routingMenuRef.current?.querySelector<HTMLButtonElement>('button[aria-checked="true"]')?.focus();
+    });
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setActiveMenu(null);
+      routingButtonRef.current?.focus();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [activeMenu]);
+
+  useEffect(() => {
     if (activeMenu !== "reasoning") return;
     const frame = window.requestAnimationFrame(() => {
       reasoningMenuRef.current?.querySelector<HTMLButtonElement>('button[aria-checked="true"]')?.focus();
@@ -1079,7 +1113,12 @@ export default function Chat({
     // Stash this thread's draft, restore the next one's. A queued
     // follow-up rides back into the draft — never silently dropped.
     const prevId = threadRef.current;
-    if (prevId) drafts.current[prevId] = mergeQueued(queueRef.current, draftRef.current);
+    if (prevId) {
+      drafts.current[prevId] = mergeQueued(queueRef.current, draftRef.current);
+      // Stash this thread's notices before we leave it — they belong to it,
+      // and no other chat should see them.
+      noticesByThread.current[prevId] = noticesRef.current;
+    }
     sessionRef.current = null;
     liveIdRef.current = null;
     liveTextRef.current = "";
@@ -1114,6 +1153,11 @@ export default function Chat({
     const nextDraft = thread?.id ? (drafts.current[thread.id] ?? "") : "";
     draftRef.current = nextDraft;
     setDraft(nextDraft);
+    if (thread?.id && noticesByThread.current[thread.id]) {
+      const saved = noticesByThread.current[thread.id];
+      noticesRef.current = [...saved];
+      setNotices(saved);
+    }
     resetBox();
     // Restored drafts need their height back (resetBox collapses to 1 row).
     requestAnimationFrame(() => {
@@ -1125,6 +1169,11 @@ export default function Chat({
     });
     if (!thread) return;
     loadHistory(thread.id, true);
+    if (thread?.id && noticesByThread.current[thread.id]) {
+      const saved = noticesByThread.current[thread.id];
+      noticesRef.current = [...saved];
+      setNotices(saved);
+    }
     // Rejoin a turn still running server-side (e.g. after a reload).
     if (thread.sdkSessionId) {
       const sid = thread.sdkSessionId;
@@ -1567,14 +1616,14 @@ export default function Chat({
       const to = String(d.to ?? "next model");
       const detail = String(d.detail || d.reason || "error");
       if (typeof d.index === "number") setRoutingIndex(d.index);
-      setNotices((prev) => [...prev, `${from} falló: ${detail} → saltando a ${to}`]);
+      pushNotice(`${from} falló: ${detail} → saltando a ${to}`);
     });
     es.addEventListener("agent_failover_exhausted", (ev) => {
       if (catchupRef.current) return;
       const d = data(ev);
       const name = String(d.name ?? d.group ?? "routing group");
       const detail = String(d.detail || d.reason || "no models left");
-      setNotices((prev) => [...prev, `${name} agotado: ${detail}`]);
+      pushNotice(`${name} agotado: ${detail}`);
     });
     es.addEventListener("aborted", () => {
       setMsgs((prev) => [
@@ -1924,6 +1973,19 @@ export default function Chat({
     setVariant(next);
   }
 
+  /** Pick a group entry on the badge: applies from the NEXT message on. The
+   *  running turn keeps the model the server already resolved (its in-memory
+   *  routing), so changing mid-turn is safe and needs no confirmation. */
+  function chooseRouting(index: number) {
+    setRoutingIndex(index);
+    if (!thread || !routingGroupId) return;
+    patchThread(thread.id, { routing: { groupId: routingGroupId, index } }).catch(() => {
+      // The local badge already moved; a failed save only means the next
+      // message starts at the thread's last saved entry (or 0).
+      pushNotice("No se pudo guardar el modelo elegido");
+    });
+  }
+
   // The composer never locks: sending mid-turn parks the message in the
   // queue (flushed by finish()), sending while idle starts a turn.
   async function sendPrompt(prompt: string) {
@@ -1972,9 +2034,8 @@ export default function Chat({
 
   async function beginEdit(m: Msg) {
     if (!thread || !m.sourceId || !canRewind || streaming || turnActiveRef.current || rewindBusy) return;
-    if (!window.confirm(
-      "Edit this message? It and everything after it will be replaced when you send. File changes made after it will also be rolled back.",
-    )) return;
+    // No confirm: staging a revert is undoable (cancelEdit calls postUnrevert)
+    // and nothing is cut until the edited message is actually sent.
     setRewindBusy(true);
     try {
       await postRevert(thread.id, m.sourceId);
@@ -2053,6 +2114,9 @@ export default function Chat({
     setAttachError(null);
     if (threadRef.current) drafts.current[threadRef.current] = "";
     setTurnError(null);
+    // A new turn in this thread starts with a clean notice board; any notices
+    // that belonged here were already stashed if we switched threads away.
+    noticesRef.current = [];
     setNotices([]);
     setPerms([]);
     subagentsRef.current = {};
@@ -2528,28 +2592,50 @@ export default function Chat({
                   )}
                 </span>
               )}
-              {m.role === "user" && m.sourceId && canRewind && !streaming && editing?.id !== m.id && (
+              {m.role === "user" && (msgText(m).trim() || m.sourceId) && (
                 <span className="msg-acts user-acts">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => void beginEdit(m)}
-                    disabled={rewindBusy}
-                    aria-label="Edit this message"
-                    data-tip="Edit & rewind"
-                  >
-                    <AnimatedActionIcon icon={PencilIcon} size={15} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => void rewindTo(m)}
-                    disabled={rewindBusy}
-                    aria-label="Rewind to this message"
-                    data-tip="Rewind to here"
-                  >
-                    <AnimatedActionIcon icon={HistoryIcon} size={15} aria-hidden="true" />
-                  </button>
+                  {msgText(m).trim() && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => copyText(m.id, msgText(m))}
+                      aria-label={copyErrorId === m.id ? "Copy failed" : copiedId === m.id ? "Copied message" : "Copy message"}
+                      data-tip={copiedId === m.id ? "Copied" : "Copy message"}
+                    >
+                      {copiedId === m.id ? (
+                        <AnimatedActionIcon icon={CheckIcon} size={15} aria-hidden="true" />
+                      ) : (
+                        <AnimatedActionIcon icon={CopyIcon} size={15} aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                  {copyErrorId === m.id && (
+                    <span className="copy-reply-error" role="status">Copy failed. Select the message to copy it.</span>
+                  )}
+                  {m.sourceId && canRewind && !streaming && editing?.id !== m.id && (
+                    <>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => void beginEdit(m)}
+                        disabled={rewindBusy}
+                        aria-label="Edit this message"
+                        data-tip="Edit & rewind"
+                      >
+                        <AnimatedActionIcon icon={PencilIcon} size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => void rewindTo(m)}
+                        disabled={rewindBusy}
+                        aria-label="Rewind to this message"
+                        data-tip="Rewind to here"
+                      >
+                        <AnimatedActionIcon icon={HistoryIcon} size={15} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </span>
               )}
               {m.time != null && (
@@ -3052,18 +3138,70 @@ export default function Chat({
               <AnimatedActionIcon icon={notifyMuted ? BellOffIcon : BellIcon} size={16} />
             </button>
             {routingGroup && (
-              <span
-                className="composer-routing-badge"
-                title={`${routingGroup.name} · ${activeModel}`}
-              >
-                <span className="composer-routing-dot" aria-hidden="true" />
-                <span className="composer-routing-model">
-                  {activeModel?.split("/").pop()}
-                </span>
-                <b>
-                  {safeRoutingIndex + 1}/{routingGroup.models.length}
-                </b>
-              </span>
+              <div className="composer-routing">
+                <button
+                  ref={routingButtonRef}
+                  type="button"
+                  className={`composer-routing-badge${activeMenu === "routing" ? " is-active" : ""}`}
+                  onClick={() => setActiveMenu((menu) => menu === "routing" ? null : "routing")}
+                  title={`${routingGroup.name} · ${activeModel}`}
+                  aria-label={`Model: ${activeModel?.split("/").pop()}`}
+                  aria-expanded={activeMenu === "routing"}
+                  aria-haspopup="menu"
+                  aria-controls="chat-routing-menu"
+                >
+                  <span className="composer-routing-dot" aria-hidden="true" />
+                  <span className="composer-routing-model">
+                    {activeModel?.split("/").pop()}
+                  </span>
+                  <b>
+                    {safeRoutingIndex + 1}/{routingGroup.models.length}
+                  </b>
+                  <AnimatedActionIcon icon={ChevronDownIcon} size={12} aria-hidden="true" />
+                </button>
+                {activeMenu === "routing" && <>
+                  <div
+                    ref={routingMenuRef}
+                    id="chat-routing-menu"
+                    className="composer-permission-menu composer-routing-menu"
+                    role="menu"
+                    aria-label="Model"
+                    onKeyDown={moveMenuFocus}
+                  >
+                    <div className="composer-permission-menu-title">
+                      <span>Model</span>
+                      <span className="composer-routing-menu-group">{routingGroup.name}</span>
+                    </div>
+                    {routingGroup.models.map((model, i) => (
+                      <button
+                        key={model}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={i === safeRoutingIndex}
+                        title={model}
+                        onClick={() => {
+                          chooseRouting(i);
+                          setActiveMenu(null);
+                          routingButtonRef.current?.focus();
+                        }}
+                      >
+                        <span className="composer-routing-menu-dot" aria-hidden="true" />
+                        <span className="composer-permission-option-copy">
+                          <code>{model.split("/").pop()}</code>
+                          <small>{model}</small>
+                        </span>
+                        {i === safeRoutingIndex && <AnimatedActionIcon icon={CheckIcon} size={15} />}
+                      </button>
+                    ))}
+                    <p>
+                      {streaming
+                        ? "The running turn keeps its model. Your pick starts with the next message."
+                        : "Applies to the next message in this conversation."}
+                    </p>
+                  </div>
+                  <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close model menu" tabIndex={-1} />
+                </>}
+              </div>
             )}
             <div className="composer-permissions">
               <button
