@@ -136,13 +136,27 @@ export default function ModelCombobox({
               type="button"
               role="option"
               aria-selected={i === highlight}
-              className={
-                i === highlight ? "model-combobox-option selected" : "model-combobox-option"
-              }
+              className={[
+                "model-combobox-option",
+                i === highlight ? "selected" : "",
+                m.known === false ? "unusable" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               onMouseEnter={() => setHighlight(i)}
               onClick={() => pick(m.ref)}
+              title={
+                m.known === false
+                  ? "The gateway serves this id but OpenCode's registry does not know it: turns fail with Model not found. Add it to opencode.json first."
+                  : undefined
+              }
             >
               <span className="model-combobox-id">{m.id}</span>
+              {m.known === false ? (
+                <span className="model-combobox-unusable" title="Not in OpenCode's registry">
+                  not in OpenCode
+                </span>
+              ) : null}
               {m.image ? (
                 <span className="model-combobox-vision" title="Accepts image input">
                   vision

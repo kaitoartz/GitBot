@@ -19,13 +19,18 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 - [ ] **[GIT-BOTS-SKILLS-4]** Bot de solo lectura con shell abierto: importar `oa-qa` apaga `write`/`edit` pero **no** `bash`, y el modelo igual escribió un archivo por shell (verificado: creó `probe.txt` con `bash`). Decidir la política: ¿un agente con `write:false` debe apagar `bash` por defecto, o `bash` queda como excepción explícita porque QA compila?
   - Corto plazo ya cubierto: la UI marca el hueco en "Tool switches" y deja apagar `bash` a mano.
 - [ ] **[GIT-BOTS-SKILLS-5]** OpenCode lee `agent/*.md` **sólo al arrancar**: el `temperature` de un bot importado no aplica hasta el próximo arranque del server de OpenCode (la API de config acepta el agente y después lo rechaza como desconocido). Evaluar reiniciar/reconectar el server cuando cambia el archivo de un bot, o avisar en la UI en vez de sólo en el log.
-- [ ] **[GIT-ROUTING-6]** Validar los ids de un grupo contra el **registro de OpenCode** (`known:true` de `/models/capabilities`), no sólo contra `/v1/models` de Magpie: el catálogo lista ids que después fallan con `Model not found` (carril `commandcode` completo), y hoy eso se resuelve recién por failover.
-  - Al crear/refrescar un grupo dinámico, filtrar los ids que OpenCode no conoce (o marcarlos en `sourceStatus`).
-  - `POST /routing-groups` estático: rechazar con `unknown` cuando `known:false` en vez de aceptar por estar en el catálogo.
 - [ ] **[GIT-MASTERPLAN-5]** Fase 5 (opcional) MASTERPLAN: orquestador que convierte subagentes (oa-qa, oa-coder, oa-docs, oa-designer) en bots de GitBot y les envía mensajes en tiempo real. **Prerequisito cumplido:** routing groups (fases 0–5) ya están operativos y cada rol ya tiene su grupo asignado.
 - [ ] **[GIT-BOTS-API-1]** La API HTTP no tiene autenticación y el server escucha en todas las interfaces: cualquier equipo de la LAN puede listar bots, crear threads y **ejecutar shell** vía `POST /chat` (verificado: el Orquestador llamó a `192.168.1.17:3000`). Decidir: token obligatorio para orígenes no-loopback, bind a `127.0.0.1` por defecto con `--network` solo para la UI, o ambos. Hoy `--network` muestra la URL de LAN pero no cambia el bind.
 
 #### ✅ Completado Recientemente (Done)
+
+- [x] **[GIT-ROUTING-6]** Validar los ids de un grupo contra el registro de OpenCode (`known:true` de `/models/capabilities`), no solo contra `/v1/models` de Magpie: el catálogo lista ids que luego fallan con `Model not found` en el primer turno (el carril `commandcode` completo), y antes solo se descubría por failover.
+  - `src/model-catalog.ts`: `checkModelRegistry` / `filterKnownModelRefs` comparan contra `config.providers()` de OpenCode; `checked:false` mientras el registro no carga, para no vaciar grupos buenos al arrancar. `groupRefsByProvider` para el payload de error.
+  - `src/routing.ts`: `refreshGroupFromSource` y `upsertProfileGroup` saltean refs no conocidas y graban `sourceStatus.skipped/unknown`; `keepKnownToOpencode` ahora es alias de `filterKnownModelRefs`.
+  - `src/bot-routes.ts`: `POST /routing-groups` (estático y dinámico) y `PATCH` rechazan refs con `notInOpenCode` cuando el registro las rechaza; `GET /models/catalog` marca `known` por id; `GET /routing-groups` y `GET /routing-groups/:id` exponen `notInOpenCode` de grupos guardados antes del check.
+  - `src/usage.ts`: `isModelRegistryLoaded()` y `listRegistryRefs()` exponen el estado del cache de capacidades.
+  - UI: `CatalogModel.known`; chip "not in OpenCode" en el combobox; editor de grupos advierte de modelos muertos guardados y el preview dinámico cuántos se descartarán al guardar.
+  - Sin cambios al formato de `routing-groups.json`: los grupos viejos funcionan igual; solo ahora se les marca `notInOpenCode` en la lista.
 
 - [x] **[GIT-ROUTING-7]** Failover honesto: el grupo deja de gastar entradas sanas en el mismo error, y la rotación respeta lo que el turno realmente manda.
   - **Cooldown por lane compartida** (`src/start-opencode.ts`): `antigravity` es un único pool de Gemini Code Assist detrás de varios ids; fallaba la entrada 1 por cuota, la 2, la 3… el mismo 429. Ahora `sharedLaneOf`/`laneIsCooling` marcan el lane 10 min y `tryFailover` salta a sus hermanos con evento `skipped`, y `skipSpentModels` lo saltea al arrancar un turno nuevo (si no, cada hilo nuevo volvía a quemar la primera entrada re-aprendiendo la misma cuota).

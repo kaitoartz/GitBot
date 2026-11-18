@@ -145,6 +145,21 @@ export function getModelInfo(providerID: string, modelID: string): ModelInfo | n
   return modelInfoCache.get(`${providerID}/${modelID}`) ?? null;
 }
 
+/**
+ * Whether OpenCode's own provider list has loaded. This is what makes the
+ * difference between "this id is not in the registry" and "nobody has asked
+ * OpenCode yet": `getModelInfo` returns null for both, and only a loaded cache
+ * can be used to reject a model ref.
+ */
+export function isModelRegistryLoaded(): boolean {
+  return !!modelInfoCache && modelInfoCache.size > 0;
+}
+
+/** Every `provider/model` OpenCode will accept right now. Empty until loaded. */
+export function listRegistryRefs(): string[] {
+  return modelInfoCache ? [...modelInfoCache.keys()] : [];
+}
+
 /** Normalize an OpenCode message into a usage snapshot; null without token data. */
 export function parseUsageFromMessage(msg: any): UsageSnapshot | null {
   const tokens = msg.info?.tokens;

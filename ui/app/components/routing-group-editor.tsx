@@ -97,16 +97,18 @@ export default function RoutingGroupEditor({
 
   // Mirrors the server's filters so the editor can say "→ 12 models" before
   // saving, instead of the user discovering the count after a round trip.
+  // Also counts the ids OpenCode's registry does not know: the server drops
+  // those on save, so the preview must not promise them.
   const dynamicPreview = useMemo(() => {
-    let ids = catalog.map((m) => m.id);
+    let entries = catalog.slice();
     if (srcLanes.length) {
       const wanted = new Set(srcLanes.map((l) => l.toLowerCase()));
-      ids = ids.filter((id) => {
-        const slash = id.indexOf("/");
-        return wanted.has((slash > 0 ? id.slice(0, slash) : "").toLowerCase());
+      entries = entries.filter((m) => {
+        const slash = m.id.indexOf("/");
+        return wanted.has((slash > 0 ? m.id.slice(0, slash) : "").toLowerCase());
       });
     }
-    if (srcOnlyFree) ids = ids.filter((id) => /(^|\/)free|:free$|\/free\b/i.test(id));
+    if (srcOnlyFree) entries = entries.filter((m) => /(^|\/)free|:free$|\/free\b/i.test(m.id));
     const safe = (p: string) => {
       try {
         return p.trim() ? new RegExp(p, "i") : null;
@@ -115,10 +117,13 @@ export default function RoutingGroupEditor({
       }
     };
     const inc = safe(srcInclude);
-    if (inc) ids = ids.filter((id) => inc.test(id));
+    if (inc) entries = entries.filter((m) => inc.test(m.id));
     const exc = safe(srcExclude);
-    if (exc) ids = ids.filter((id) => !exc.test(id));
-    return ids.length;
+    if (exc) entries = entries.filter((m) => !exc.test(m.id));
+    return {
+      count: entries.length,
+      unknown: entries.filter((m) => m.known === false).length,
+    };
   }, [catalog, srcLanes, srcOnlyFree, srcInclude, srcExclude]);
 
   function addRef(ref: string) {
@@ -244,6 +249,14 @@ export default function RoutingGroupEditor({
           setError(`Not in the live catalog: ${list.join(", ")}`);
           return;
         }
+        if (err instanceof ApiError && err.extra?.notInOpenCode) {
+          const notKnown = err.extra.notInOpenCode as { provider: string; models: string[] }[];
+          const list = notKnown.flatMap((u) => u.models.map((m) => `${u.provider}/${m}`));
+          setError(
+            `OpenCode's registry does not know: ${list.join(", ")}. Add them to ~/.config/opencode/opencode.json, or a turn on them fails with Model not found.`,
+          );
+          return;
+        }
         setError(err instanceof Error ? err.message : "Save failed");
       },
     );
@@ -318,6 +331,11 @@ export default function RoutingGroupEditor({
       : catalogSource === "cache"
         ? `${catalog.length} cached models`
         : "catalog unavailable — add models manually";
+
+  // Saved refs OpenCode never registered: each one is a dead failover hop.
+  const deadRefs = new Set(
+    (group?.notInOpenCode ?? []).flatMap((u) => u.models.map((m) => `${u.provider}/${m}`)),
+  );
 
   return (
     <div
@@ -444,8 +462,11 @@ export default function RoutingGroupEditor({
                       <>last refresh failed: {group.sourceStatus.error}</>
                     ) : (
                       <>
-                        {group.sourceStatus.count} models · refreshed{" "}
-                        {new Date(group.sourceStatus.at).toLocaleTimeString()}
+                        {group.sourceStatus.count} models
+                        {group.sourceStatus.skipped
+                          ? ` · ${group.sourceStatus.skipped} dropped (not in OpenCode)`
+                          : ""}{" "}
+                        · refreshed {new Date(group.sourceStatus.at).toLocaleTimeString()}
                       </>
                     )}
                   </span>
@@ -479,11 +500,15 @@ export default function RoutingGroupEditor({
             {catalog.length > 0 && (
               <small
                 className={
-                  dynamicPreview === 0 ? "field-warn" : "routing-dynamic-status"
+                  dynamicPreview.count === 0 ? "field-warn" : "routing-dynamic-status"
                 }
               >
-                Current filters match {dynamicPreview} of {catalog.length} live
-                models.
+                Current filters match {dynamicPreview.count} of {catalog.length} live
+                models
+                {dynamicPreview.unknown > 0
+                  ? ` · ${dynamicPreview.unknown} not in OpenCode's registry will be dropped`
+                  : ""}
+                .
               </small>
             )}
           </div>
@@ -493,6 +518,14 @@ export default function RoutingGroupEditor({
               Models
               <span className="hint">order is failover order</span>
             </label>
+            {deadRefs.size > 0 && (
+              <small className="field-warn">
+                {deadRefs.size} saved {deadRefs.size === 1 ? "model is" : "models are"} not
+                in OpenCode&rsquo;s registry: turns on {deadRefs.size === 1 ? "it" : "them"} fail
+                with <code>Model not found</code>. Remove or replace before the next
+                failure.
+              </small>
+            )}
             {models.length === 0 ? (
               <p className="routing-empty">No models yet. Add one from the catalog below.</p>
             ) : (
@@ -506,6 +539,7 @@ export default function RoutingGroupEditor({
                       <div className="routing-model-main">
                         <code>{ref}</code>
                         <small>
+                          {deadRefs.has(ref) ? "⚠ not in OpenCode · " : ""}
                           {vision ? "vision · " : ""}
                           {spent > 0 ? `${spent.toLocaleString()} tokens today` : "not used today"}
                           {budgets[ref] ? ` · budget ${Number(budgets[ref]).toLocaleString()}` : ""}

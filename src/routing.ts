@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { join } from "path";
 import { dataDir, readCollection, writeCollection } from "./bot-store";
-import { catalogModelRefs } from "./model-catalog";
+import { catalogModelRefs, filterKnownModelRefs } from "./model-catalog";
 
 // --- Routing groups -------------------------------------------------------
 //
@@ -36,7 +36,15 @@ export interface RoutingGroup {
    */
   source?: GroupSource;
   /** Result of the last auto-refresh: count, time, and any error. Read-only. */
-  sourceStatus?: { at: string; count: number; error?: string };
+  sourceStatus?: {
+    at: string;
+    count: number;
+    error?: string;
+    /** Catalog ids dropped because OpenCode's registry does not know them. */
+    skipped?: number;
+    /** A few of those ids, so the UI can say which ones and why. */
+    unknown?: ModelRef[];
+  };
   createdAt?: string;
   updatedAt?: string;
 }
@@ -127,6 +135,20 @@ export function isDynamicGroup(group: RoutingGroup | undefined): group is Routin
 }
 
 /**
+ * Drops catalog refs OpenCode's registry does not know.
+ *
+ * The gateway's /v1/models and OpenCode's provider registry are different
+ * sets: a ref can be served by Magpie and still fail every turn with `Model
+ * not found` because `opencode.json` never declared it (the `commandcode`
+ * lane was exactly that). A dynamic group is supposed to be "always valid",
+ * so it keeps only what OpenCode will actually accept. `filterKnownModelRefs`
+ * leaves everything untouched while the registry has not loaded.
+ */
+function keepKnownToOpencode(refs: string[]) {
+  return filterKnownModelRefs(refs);
+}
+
+/**
  * Repopulates a dynamic group's `models` from its provider's live catalog.
  * Returns the updated group, or undefined when the group is not dynamic or the
  * catalog could not be reached (the existing snapshot is kept untouched on
@@ -139,26 +161,33 @@ export async function refreshGroupFromSource(
   if (!group) return { reason: "not_found" };
   if (!isDynamicGroup(group)) return { reason: "not_dynamic", group };
 
-  const { refs, error } = await catalogModelRefs(group.source.provider, group.source);
-  if (error) {
+  const catalog = await catalogModelRefs(group.source.provider, group.source);
+  if (catalog.error) {
     // Catalog unreachable: record the failure on the group but keep the old
     // snapshot, so threads already routed keep their model list.
     updateRoutingGroup(groupId, {
-      sourceStatus: { at: now(), count: group.models.length, error },
+      sourceStatus: { at: now(), count: group.models.length, error: catalog.error },
     });
-    return { group, error };
+    return { group, error: catalog.error };
   }
+  const filtered = keepKnownToOpencode(catalog.refs);
+  const refs = filtered.refs;
+  const skippedNote = filtered.skipped
+    ? { skipped: filtered.skipped, unknown: filtered.unknown }
+    : {};
   if (!refs.length) {
-    const msg = `Catalog for "${group.source.provider}" returned no models after filters`;
+    const msg = filtered.skipped
+      ? `None of the ${catalog.refs.length} models in "${group.source.provider}" is known to OpenCode — its registry has not loaded them (check opencode.json)`
+      : `Catalog for "${group.source.provider}" returned no models after filters`;
     updateRoutingGroup(groupId, {
-      sourceStatus: { at: now(), count: 0, error: msg },
+      sourceStatus: { at: now(), count: 0, error: msg, ...skippedNote },
     });
     return { group, error: msg };
   }
 
   const updated = updateRoutingGroup(groupId, {
     models: refs,
-    sourceStatus: { at: now(), count: refs.length },
+    sourceStatus: { at: now(), count: refs.length, ...skippedNote },
   });
   return { group: updated };
 }
@@ -239,9 +268,15 @@ export async function upsertProfileGroup(
   if (spec.exclude?.trim()) source.exclude = spec.exclude.trim();
   if (spec.freeOnly !== false) source.onlyFree = true;
 
-  const { refs, error } = await catalogModelRefs(provider, source);
-  if (error) return { error, reason: "catalog_unavailable" };
-  if (!refs.length) return { reason: "no_models" };
+  const catalog = await catalogModelRefs(provider, source);
+  if (catalog.error) return { error: catalog.error, reason: "catalog_unavailable" };
+  if (!catalog.refs.length) return { reason: "no_models" };
+  const filtered = keepKnownToOpencode(catalog.refs);
+  const refs = filtered.refs;
+  if (!refs.length) return { reason: "none_known_to_opencode", error: undefined };
+  const skippedNote = filtered.skipped
+    ? { skipped: filtered.skipped, unknown: filtered.unknown }
+    : {};
 
   const name = profileName(spec);
   const existing = readCollection<RoutingGroup>(GROUPS_FILE).find(
@@ -257,7 +292,7 @@ export async function upsertProfileGroup(
     const updated = updateRoutingGroup(existing.id, {
       models: refs,
       source,
-      sourceStatus: { at: now(), count: refs.length },
+      sourceStatus: { at: now(), count: refs.length, ...skippedNote },
     });
     return { group: updated, created: false };
   }
@@ -267,7 +302,7 @@ export async function upsertProfileGroup(
     models: refs,
     onError: "rotate",
     source,
-    sourceStatus: { at: now(), count: refs.length },
+    sourceStatus: { at: now(), count: refs.length, ...skippedNote },
   });
   return { group, created: true };
 }

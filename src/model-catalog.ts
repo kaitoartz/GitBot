@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { getModelInfo, isModelRegistryLoaded } from "./usage";
 
 // --- Live model catalog ---------------------------------------------------
 //
@@ -309,7 +310,8 @@ export async function catalogBreakdown(provider: string): Promise<{
  * Returns the refs a provider does not list. Providers whose catalog cannot be
  * read are skipped on purpose: a gateway being down must not block saving a
  * group that was valid a minute ago.
- */export async function unknownModelRefs(
+ */
+export async function unknownModelRefs(
   refs: string[],
 ): Promise<{ provider: string; models: string[] }[]> {
   const byProvider = new Map<string, string[]>();
@@ -332,4 +334,65 @@ export async function catalogBreakdown(provider: string): Promise<{
     if (unknown.length) out.push({ provider, models: unknown });
   }
   return out;
+}
+
+/**
+ * Refs OpenCode's own provider registry does not contain.
+ *
+ * The gateway catalog (`/v1/models`) and OpenCode's registry are different
+ * sets, and only the second one decides whether a turn can start: a Magpie id
+ * that is not in `~/.config/opencode/opencode.json` fails with `Model not
+ * found` on the first prompt (the whole `commandcode` lane did). Checking the
+ * catalog alone therefore accepts refs that are guaranteed to fail.
+ *
+ * `checked:false` means the registry has not loaded yet (OpenCode still
+ * booting): callers must not reject anything on that basis.
+ */
+export function checkModelRegistry(refs: string[]): { checked: boolean; unknown: string[] } {
+  if (!isModelRegistryLoaded()) return { checked: false, unknown: [] };
+  return {
+    checked: true,
+    unknown: refs.filter((ref) => {
+      const slash = ref.indexOf("/");
+      if (slash <= 0 || slash === ref.length - 1) return true;
+      return getModelInfo(ref.slice(0, slash), ref.slice(slash + 1)) === null;
+    }),
+  };
+}
+
+/** Groups refs by provider, for the `{ provider, models }` shape the API and UI use. */
+export function groupRefsByProvider(refs: string[]): { provider: string; models: string[] }[] {
+  const byProvider = new Map<string, string[]>();
+  for (const ref of refs) {
+    const slash = ref.indexOf("/");
+    if (slash <= 0) continue;
+    const provider = ref.slice(0, slash);
+    const list = byProvider.get(provider) ?? [];
+    list.push(ref.slice(slash + 1));
+    byProvider.set(provider, list);
+  }
+  return [...byProvider].map(([provider, models]) => ({ provider, models }));
+}
+
+/**
+ * Splits refs into the ones OpenCode's registry knows and the ones it does not.
+ * `checked:false` returns everything untouched: nothing can be dropped before
+ * the registry has loaded without emptying good groups (startup ordering).
+ */
+export function filterKnownModelRefs(refs: string[]): {
+  refs: string[];
+  skipped: number;
+  unknown: string[];
+  checked: boolean;
+} {
+  const check = checkModelRegistry(refs);
+  if (!check.checked) return { refs, skipped: 0, unknown: [], checked: false };
+  const unknownSet = new Set(check.unknown);
+  return {
+    refs: refs.filter((ref) => !unknownSet.has(ref)),
+    skipped: check.unknown.length,
+    // Enough to show in the UI without pasting 150 ids into JSON state.
+    unknown: check.unknown.slice(0, 20),
+    checked: true,
+  };
 }

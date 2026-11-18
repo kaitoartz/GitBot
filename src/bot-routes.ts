@@ -34,10 +34,10 @@ import {
   revertSession as revertOpencodeSession,
   unrevertSession as unrevertOpencodeSession,
 } from "./start-opencode";
-import { buildSessionReport, loadHistoricalUsage, isSeeded, liveMessageIdsOf, getModelInfo } from "./usage";
-import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, upsertProfileGroup, type GroupSource } from "./routing";
+import { buildSessionReport, loadHistoricalUsage, isSeeded, liveMessageIdsOf, getModelInfo, isModelRegistryLoaded } from "./usage";
+import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, upsertProfileGroup, type GroupSource, type RoutingGroup } from "./routing";
 import { getSpentToday, resetModels } from "./routing-ledger";
-import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown } from "./model-catalog";
+import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown, checkModelRegistry, groupRefsByProvider, filterKnownModelRefs } from "./model-catalog";
 import { listSkills, listSkillRoots } from "./skills";
 import { listAgentDefinitions, readAgentDefinition, isAgentName, removeGitbotAgent, writeGitbotAgent } from "./agent-defs";
 
@@ -119,6 +119,10 @@ export async function handleBotRoutes(
         return {
           id,
           ref: `${provider}/${id}`,
+          // `known:false` means OpenCode's registry has no such model id, so a
+          // turn on it dies with `Model not found` even though the gateway
+          // serves it (the `commandcode` lane). The picker marks those.
+          ...(isModelRegistryLoaded() ? { known: !!info } : {}),
           ...(info ? { image: info.image, pdf: info.pdf } : {}),
         };
       });
@@ -148,10 +152,19 @@ export async function handleBotRoutes(
   // GET /routing-groups — definitions plus today's spend per model, so a
   // client can show how close each entry is to its declared budget.
   if (method === "GET" && path === "/routing-groups") {
-    const groups = listRoutingGroups().map((group) => ({
-      ...group,
-      spentToday: Object.fromEntries(group.models.map((m) => [m, getSpentToday(m)])),
-    }));
+    const groups = listRoutingGroups().map((group) => {
+      // A saved group can still hold ids OpenCode never registered (written
+      // before this check existed, or grandfathered through an edit). They are
+      // dead entries that fan out to `Model not found`, so the list says so.
+      const registry = checkModelRegistry(group.models);
+      return {
+        ...group,
+        spentToday: Object.fromEntries(group.models.map((m) => [m, getSpentToday(m)])),
+        ...(registry.unknown.length
+          ? { notInOpenCode: groupRefsByProvider(registry.unknown) }
+          : {}),
+      };
+    });
     jsonOk(res, { groups });
     return true;
   }
@@ -171,9 +184,12 @@ export async function handleBotRoutes(
     if (src.error) { jsonError(res, 400, src.error); return true; }
 
     let models: string[];
+    let sourceStatus: RoutingGroup["sourceStatus"];
     if (src.source) {
-      // Dynamic: the catalog is the source of truth, so unknownModelRefs would
-      // only re-fetch the same list. Skip it and store the snapshot.
+      // Dynamic: the catalog decides the ids, so the catalog-unknown check
+      // would only re-fetch the same list. OpenCode's registry is a different
+      // set, though, and a group of ids it does not know cannot start a turn:
+      // keep only what it will accept and record the rest on the group.
       const { refs, error } = await catalogModelRefs(src.source.provider, src.source);
       if (error) {
         jsonError(res, 502, `Could not read catalog for "${src.source.provider}": ${error}`);
@@ -183,14 +199,33 @@ export async function handleBotRoutes(
         jsonError(res, 400, `Catalog for "${src.source.provider}" returned no models after filters`);
         return true;
       }
-      models = refs;
+      const known = filterKnownModelRefs(refs);
+      if (!known.refs.length) {
+        jsonError(
+          res,
+          400,
+          `None of the ${refs.length} models in "${src.source.provider}" is known to OpenCode. Add them to ~/.config/opencode/opencode.json first.`,
+          { notInOpenCode: groupRefsByProvider(known.unknown) },
+        );
+        return true;
+      }
+      models = known.refs;
+      sourceStatus = {
+        at: new Date().toISOString(),
+        count: known.refs.length,
+        ...(known.skipped ? { skipped: known.skipped, unknown: known.unknown } : {}),
+      };
     } else {
       const parsedModels = normalizeModels(body.models);
       if (parsedModels.error) { jsonError(res, 400, parsedModels.error); return true; }
       models = parsedModels.models!;
       const unknown = await unknownModelRefs(models);
-      if (unknown.length) {
-        jsonError(res, 400, "Some models are not in the provider's catalog", { unknown });
+      const registry = checkModelRegistry(models);
+      if (unknown.length || registry.unknown.length) {
+        jsonError(res, 400, "Some models cannot be used", {
+          ...(unknown.length ? { unknown } : {}),
+          ...(registry.unknown.length ? { notInOpenCode: groupRefsByProvider(registry.unknown) } : {}),
+        });
         return true;
       }
     }
@@ -205,6 +240,7 @@ export async function handleBotRoutes(
       matchers: normalizeMatchers(body.matchers),
       shortRetryMinutes: normalizeRetry(body.shortRetryMinutes),
       source: src.source,
+      sourceStatus,
     });
     jsonOk(res, { group });
     return true;
@@ -332,10 +368,14 @@ export async function handleBotRoutes(
     if (!group) { jsonError(res, 404, "Routing group not found"); return true; }
 
     if (method === "GET") {
+      const registry = checkModelRegistry(group.models);
       jsonOk(res, {
         group: {
           ...group,
           spentToday: Object.fromEntries(group.models.map((m) => [m, getSpentToday(m)])),
+          ...(registry.unknown.length
+            ? { notInOpenCode: groupRefsByProvider(registry.unknown) }
+            : {}),
         },
       });
       return true;
@@ -370,8 +410,22 @@ export async function handleBotRoutes(
             jsonError(res, 400, `Catalog for "${src.source.provider}" returned no models after filters`);
             return true;
           }
-          patch.models = refs;
+          const known = filterKnownModelRefs(refs);
+          if (!known.refs.length) {
+            jsonError(
+              res,
+              400,
+              `None of the ${refs.length} models in "${src.source.provider}" is known to OpenCode. Add them to ~/.config/opencode/opencode.json first.`,
+            );
+            return true;
+          }
+          patch.models = known.refs;
           patch.source = src.source;
+          patch.sourceStatus = {
+            at: new Date().toISOString(),
+            count: known.refs.length,
+            ...(known.skipped ? { skipped: known.skipped, unknown: known.unknown } : {}),
+          };
           sourceOwnsModels = true;
         } else {
           // Clearing source keeps the current snapshot as a static list.
@@ -390,8 +444,16 @@ export async function handleBotRoutes(
         // checked against the live catalog.
         const added = models.filter((ref) => !group.models.includes(ref));
         const unknown = await unknownModelRefs(added);
-        if (unknown.length) {
-          jsonError(res, 400, "Some models are not in the provider's catalog", { unknown });
+        // The gateway catalog and OpenCode's registry are different sets; only
+        // the second decides whether a turn can start, so a ref the gateway
+        // serves but OpenCode never declared is rejected here rather than
+        // discovered as `Model not found` on the bot's first prompt.
+        const registry = checkModelRegistry(added);
+        if (unknown.length || registry.unknown.length) {
+          jsonError(res, 400, "Some models cannot be used", {
+            ...(unknown.length ? { unknown } : {}),
+            ...(registry.unknown.length ? { notInOpenCode: groupRefsByProvider(registry.unknown) } : {}),
+          });
           return true;
         }
       }

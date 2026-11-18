@@ -179,6 +179,8 @@ export type CatalogModel = {
   id: string;
   /** Ready to store in a group: "provider/id". */
   ref: string;
+  /** OpenCode's registry contains this id. Omitted when the registry is not loaded. */
+  known?: boolean;
   /** Model declares image input. Omitted when capabilities are unknown. */
   image?: boolean;
   /** Model declares PDF input. Omitted when capabilities are unknown. */
@@ -249,11 +251,21 @@ export type RoutingGroup = {
   /** When set, models[] is auto-populated from the provider's live catalog. */
   source?: GroupSource;
   /** Result of the last auto-refresh. Read-only. */
-  sourceStatus?: { at: string; count: number; error?: string };
+  sourceStatus?: {
+    at: string;
+    count: number;
+    error?: string;
+    /** Catalog ids dropped because OpenCode's registry does not know them. */
+    skipped?: number;
+    /** A few of those ids. */
+    unknown?: string[];
+  };
   createdAt?: string;
   updatedAt?: string;
   /** Only on GET /routing-groups: tokens spent today per model. */
   spentToday?: Record<string, number>;
+  /** Only on GET: saved entries OpenCode's registry does not know (dead ids). */
+  notInOpenCode?: { provider: string; models: string[] }[];
 };
 
 export type RoutingGroupInput = {

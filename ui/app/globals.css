@@ -4965,6 +4965,18 @@ button.file-chip:hover {
   font-size: var(--text-xs);
 }
 
+/* Gateway-served but absent from OpenCode's registry: the turn cannot start. */
+.model-combobox-option.unusable .model-combobox-id { opacity: 0.55; }
+
+.model-combobox-unusable {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
 .model-combobox-empty {
   padding: var(--space-2);
   color: var(--muted);
