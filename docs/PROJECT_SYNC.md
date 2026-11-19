@@ -24,6 +24,12 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CORE-2]** Auto-bootstrap del equipo: `gitbot start --bootstrap` deja un proyecto nuevo usable en un solo paso, sin correr scripts a mano.
+  - `src/bootstrap.ts`: si el proyecto no tiene bots, corre `scripts/magpie-catalog.mjs --probe`, se queda con ids `probed:true` y excluye lanes que no funcionan bajo OpenCode (`antigravity`), crea 9 routing groups (8 de rol + `Lab · todos`) y 8 bots (Orquestador, Planeador, Frontend, Backend, UX/UI, Diseño, QA, Docs) con skills y `temperature`.
+  - Escribe en `.gitbot/` del proyecto: `agents/<rol>.md` (ficha por bot, slug seguro para "UX/UI") y `team-bootstrap.md` (contrato de la API + tabla de bots para delegar).
+  - Idempotente por nombre: si ya hay bots no toca nada. `.gitbot/team-preset.json` propio reemplaza el roster por defecto (mismo shape que `scripts/presets/team-webapp.json`).
+  - Sin el flag y con la lista vacía, `gitbot start` imprime el recordatorio con el comando exacto. Ver [TEAM-BOOTSTRAP.md](TEAM-BOOTSTRAP.md).
+
 - [x] **[GIT-ROUTING-6]** Validar los ids de un grupo contra el registro de OpenCode (`known:true` de `/models/capabilities`), no solo contra `/v1/models` de Magpie: el catálogo lista ids que luego fallan con `Model not found` en el primer turno (el carril `commandcode` completo), y antes solo se descubría por failover.
   - `src/model-catalog.ts`: `checkModelRegistry` / `filterKnownModelRefs` comparan contra `config.providers()` de OpenCode; `checked:false` mientras el registro no carga, para no vaciar grupos buenos al arrancar. `groupRefsByProvider` para el payload de error.
   - `src/routing.ts`: `refreshGroupFromSource` y `upsertProfileGroup` saltean refs no conocidas y graban `sourceStatus.skipped/unknown`; `keepKnownToOpencode` ahora es alias de `filterKnownModelRefs`.

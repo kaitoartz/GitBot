@@ -32,7 +32,17 @@ import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOp
 import { initAgent as initCodex, runAgent as runCodex, listSessions as listCodexSessions, loadTranscript as loadCodexTranscript } from "./start-codex";
 import { handleBotRoutes } from "./bot-routes";
 import { handleMarketplaceRoutes } from "./marketplace-proxy";
-import { getBot, getThread, touchThread, updateThread, botNeedsSetup, DEFAULT_BOT_AGENT, dataDir } from "./bot-store";
+import {
+  getBot,
+  getThread,
+  touchThread,
+  updateThread,
+  botNeedsSetup,
+  DEFAULT_BOT_AGENT,
+  dataDir,
+  listBots,
+} from "./bot-store";
+import { bootstrap } from "./bootstrap";
 import { botPermissionToSession } from "./server-common";
 import { resolveAttachments, publicAttachment, mentionText, filePartFor, type PendingAttachment } from "./attachments";
 import { getModelInfo, initContextLimits } from "./usage";
@@ -578,7 +588,12 @@ export async function handleRequest(
   }
 }
 
-export async function start(network: string = "local", portOverride?: number, caffeinate: boolean = false) {
+export async function start(
+  network: string = "local",
+  portOverride?: number,
+  caffeinate: boolean = false,
+  doBootstrap: boolean = false,
+) {
   const workspaceCwd = process.cwd();
   console.log(`gitbot — starting workspace server in ${workspaceCwd}`);
 
@@ -626,6 +641,26 @@ export async function start(network: string = "local", portOverride?: number, ca
     network,
     label: "gitbot server",
   });
+
+  // --- First-start bootstrap -------------------------------------------
+  // When no bots exist yet, offer (or run) team creation so the project is
+  // usable right away instead of showing an empty bot list.
+  const existingBots = listBots();
+  if (doBootstrap) {
+    if (existingBots.length) {
+      console.log(`  bootstrap: ${existingBots.length} bot(s) already exist — skipping team creation.`);
+    } else {
+      console.log("  bootstrap: no bots yet — creating team from Magpie probe…");
+      await bootstrap(workspaceCwd).catch((err) => {
+        console.error(`  bootstrap failed: ${err?.message ?? err}`);
+      });
+    }
+  } else if (!existingBots.length) {
+    console.log(
+      "  No bots in this project yet. Run `gitbot start --bootstrap` to probe Magpie,",
+      "create the full team (routing groups + bots) and write agent .md files.",
+    );
+  }
 
   server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
     // UI files are answered by createHttpServer's listener

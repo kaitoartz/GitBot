@@ -156,7 +156,7 @@ If the startup QR does not open on your phone, the printed address probably belo
 
 Bots act with your user account's file and shell access. Auto-approval removes a chance to inspect individual tool calls. Imported bots may include setup instructions that run when imported, so read them and their permission mode first.
 
-GitBot has no account, telemetry, or hosted database. Bots and thread records live under `~/.gitbot` by default. Your chosen agent sends prompts and code according to its provider configuration. GitBot also looks up your public IP at startup to print its network address.
+GitBot has no account, telemetry, or hosted database. Bots and thread records live in `./.gitbot` inside the project you start it from (falling back to `~/.gitbot` when the project has no store yet). Your chosen agent sends prompts and code according to its provider configuration. GitBot also looks up your public IP at startup to print its network address.
 
 <br><br><br>
 
@@ -165,6 +165,7 @@ GitBot has no account, telemetry, or hosted database. Bots and thread records li
 ```bash
 gitbot start                 # use port 3000
 gitbot start -p 4000         # choose another port
+gitbot start --bootstrap     # first run: probe Magpie and create the full team + agent docs
 gitbot start --caffeinate    # keep a Mac awake during long jobs
 gitbot start --public-url https://example.trycloudflare.com
                              # QR for a tunnel instead of the LAN address

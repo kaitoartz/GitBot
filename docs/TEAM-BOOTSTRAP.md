@@ -13,6 +13,33 @@ GitBot/scripts/gitbot-team.mjs      → grupos + bots vía API
 GitBot/scripts/presets/*.json       → plantilla del equipo
 ```
 
+## Atajo: `gitbot start --bootstrap`
+
+Para un proyecto nuevo, la vía corta es arrancar con el flag:
+
+```bash
+gitbot start --bootstrap
+```
+
+Si el proyecto **no tiene bots todavía**, el server:
+
+1. corre `scripts/magpie-catalog.mjs --probe` (tarda unos minutos) y se queda
+   solo con los ids que respondieron;
+2. crea los 8 grupos de rol + el grupo "Lab · todos" y los 8 bots del roster
+   (Orquestador, Planeador, Frontend, Backend, UX/UI, Diseño, QA, Docs) con sus
+   skills y su `temperature`;
+3. escribe en `.gitbot/` del proyecto:
+   - `agents/<rol>.md` — una ficha por bot (instrucciones, skills, grupo);
+   - `team-bootstrap.md` — la guía del Orquestador: contrato de la API de GitBot
+     y tabla de bots a los que puede delegar.
+
+Si ya hay bots, no toca nada. Si arrancas **sin** el flag y no hay bots, el
+server imprime el recordatorio con el comando exacto. Un
+`.gitbot/team-preset.json` propio (mismo shape que `scripts/presets/team-webapp.json`)
+reemplaza el roster por defecto.
+
+Los scripts de abajo siguen siendo la vía manual/re-ejecutable.
+
 ---
 
 ## 0. Reglas duras

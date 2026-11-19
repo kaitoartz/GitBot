@@ -21,6 +21,10 @@ program
   .option("-c, --caffeinate", "run caffeinate for 8 hours to prevent sleep")
   .option("-p, --port <port>", "bind this local port and serve the UI at http://localhost:<port>", "3000")
   .option(
+    "-b, --bootstrap",
+    "on first start with no bots: probe Magpie, create the full team (routing groups + bots) and write agent .md files"
+  )
+  .option(
     "-u, --public-url <url>",
     "print the start QR for a public tunnel URL (playit.gg, Cloudflare Tunnel) instead of the LAN address"
   )
@@ -37,7 +41,7 @@ program
       process.exit(1);
     }
     const network = opts.publicUrl ?? (opts.tailscale ? "tailscale" : "local");
-    await start(network, port, opts.caffeinate ?? false);
+    await start(network, port, opts.caffeinate ?? false, opts.bootstrap ?? false);
   });
 
 program.parse();
