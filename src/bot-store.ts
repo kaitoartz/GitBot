@@ -100,15 +100,39 @@ export type NewBot = Partial<Bot> & Pick<Bot, "name">;
 // Two JSON files under ~/.gitbot. Small collections, read fully and written atomically.
 // All access goes through this module so the backing store can be swapped later.
 
-// ~/.grass is the pre-rename location: keep using it when it exists and the new
-// directory does not, so an upgrade doesn't orphan someone's bots and threads.
+// Resuelve el almacén de datos (bots, threads, routing-groups, ledger, lock).
+// Prioridad:
+//  1. GITBOT_DATA_DIR / GRASS_DATA_DIR: override explícito del usuario.
+//  2. .gitbot dentro del cwd: cada proyecto tiene su propio almacén cuando
+//     arranca gitbot desde su carpeta. Así no se mezclan bots de proyectos
+//     distintos.
+//  3. ~/.gitbot: almacén global del usuario (comportamiento histórico).
+//  4. ~/.grass: ubicación pre-rename, solo si ~/.gitbot no existe.
 function resolveDataDir(): string {
-  if (process.env.GITBOT_DATA_DIR) return process.env.GITBOT_DATA_DIR;
-  if (process.env.GRASS_DATA_DIR) return process.env.GRASS_DATA_DIR;
+  if (process.env.GITBOT_DATA_DIR) {
+    const dir = process.env.GITBOT_DATA_DIR;
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  if (process.env.GRASS_DATA_DIR) {
+    const dir = process.env.GRASS_DATA_DIR;
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  const local = join(process.cwd(), ".gitbot");
+  if (existsSync(local)) return local;
+
   const current = join(homedir(), ".gitbot");
+  if (existsSync(current)) return current;
+
   const legacy = join(homedir(), ".grass");
-  if (!existsSync(current) && existsSync(legacy)) return legacy;
-  return current;
+  if (existsSync(legacy)) return legacy;
+
+  // Ninguno existe: crear .gitbot en el cwd para aislar este proyecto.
+  // Así `gitbot start` en un proyecto nuevo funciona sin crear nada a mano.
+  if (!existsSync(local)) mkdirSync(local, { recursive: true });
+  return local;
 }
 
 const DATA_DIR = resolveDataDir();

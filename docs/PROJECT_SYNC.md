@@ -88,3 +88,9 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 - [x] **[GIT-ROUTING-5]** Grupos dinámicos por provider (source-driven): `RoutingGroup.source`, `catalogModelRefs`, `POST /routing-groups/:id/refresh`, auto-refresh al startup + timer 10 min, UI con toggle + filtros + "Refresh now". `rg_todos` recreado dinámico (332 modelos, bot A apunta). Ver [ROUTING-PLAN.md](ROUTING-PLAN.md) Fase 5, [CHANGELOG.md](CHANGELOG.md).
 - [x] **[GIT-ROUTING-4]** Editar y rebobinar mensajes (OpenCode): `POST /threads/:id/revert` + `/unrevert`, inline edit en el chat.
 - [x] **[GIT-ROUTING-0-3]** Routing groups fases 0–3: grupos, failover reactivo, ledger/budget diario, catálogo vivo Magpie, CRUD + UI.
+
+- [x] **[GIT-CORE-1]** Almacén de datos por proyecto: `resolveDataDir()` en `src/bot-store.ts` ahora busca `.gitbot` dentro del cwd **antes** de `~/.gitbot`. Al arrancar `gitbot start` desde la carpeta de un proyecto, GitBot usa `./.gitbot` de ese proyecto (bots, threads, routing-groups, ledger, lock) en lugar del almacén global del usuario, así cada proyecto tiene su propio catálogo y no se mezclan bots de proyectos distintos.
+  - Prioridad: `GITBOT_DATA_DIR` / `GRASS_DATA_DIR` (env vars) → `./.gitbot` del cwd → `~/.gitbot` (global) → `~/.grass` (legacy, solo si no hay `~/.gitbot`).
+  - Si **ninguno** existe, se crea automáticamente `./.gitbot` en el cwd, así `gitbot start` en un proyecto nuevo no falla con `ENOENT` ni mezcla bots de otro proyecto.
+  - Todos los consumidores de `dataDir()` (routing-groups, routing-ledger, server.lock, codex-attachments) apuntan al mismo almacén resuelto una vez al arranque.
+  - Si no existe `.gitbot` en el proyecto y sí existe `~/.gitbot`, se sigue usando el global exactamente como antes (retrocompatible).
