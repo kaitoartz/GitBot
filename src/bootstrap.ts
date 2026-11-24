@@ -47,6 +47,7 @@ async function runMagpieProbe(
   mkdirSync(outDir, { recursive: true });
   const modelsJson = join(outDir, "magpie-models.json");
   const probeJson = join(outDir, "magpie-probe.json");
+  const modelsMd = join(outDir, "MAGPIE-MODELS.md");
 
   await new Promise<void>((resolve, reject) => {
     execFile(
@@ -56,6 +57,11 @@ async function runMagpieProbe(
         "--probe",
         "--json",
         modelsJson,
+        // Keep the markdown catalog inside the data dir too. Without an
+        // explicit --md the script writes docs/MAGPIE-MODELS.md relative to
+        // the cwd, which does not exist in a fresh project → ENOENT (GIT-CORE-2C).
+        "--md",
+        modelsMd,
         "--probe-cache",
         probeJson,
         "--concurrency",

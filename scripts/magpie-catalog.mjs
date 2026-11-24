@@ -276,6 +276,9 @@ async function runOnce(forceProbe) {
     models: target,
   };
   mkdirSync(dirname(OUT_JSON), { recursive: true });
+  // The markdown default (docs/MAGPIE-MODELS.md) is relative to the cwd; a
+  // fresh project has no docs/ dir, so create its parent before writing.
+  mkdirSync(dirname(OUT_MD), { recursive: true });
   writeFileSync(OUT_JSON, `${JSON.stringify(out, null, 2)}\n`);
   writeFileSync(OUT_MD, toMarkdown(target));
   console.log(`wrote ${OUT_JSON}`);

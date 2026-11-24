@@ -24,6 +24,11 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CORE-2C]** Bootstrap ya no revienta con ENOENT en proyectos sin carpeta `docs/`.
+  - `runMagpieProbe()` en `src/bootstrap.ts` ahora pasa `--md <dataDir>/MAGPIE-MODELS.md` además de `--json`/`--probe-cache`; antes el script caía al default `docs/MAGPIE-MODELS.md` relativo al cwd, y como `docs/` no existe en un proyecto nuevo, `writeFileSync` tiraba ENOENT → probe rechazado → `working=[]` → todos los grupos/bots se skipeaban (lista en blanco).
+  - `scripts/magpie-catalog.mjs`: `mkdirSync(dirname(OUT_MD), {recursive:true})` antes de escribir el markdown, para que correr el script directo tampoco dependa de que `docs/` exista.
+  - Verificado: proyecto nuevo sin `docs/` + flag `--bootstrap` → 9 grupos, 8 bots, `.gitbot` local creado, global intacto.
+
 - [x] **[GIT-CORE-2B]** `gitbot start --bootstrap` fuerza el `.gitbot` local del proyecto, sin necesidad de `GITBOT_DATA_DIR`.
   - `resolveDataDir()` en `src/bot-store.ts` lee `process.argv` (se resuelve al cargar el módulo, antes de que Commander parsee el flag) y, con `--bootstrap`/`-b`, crea y usa `./.gitbot` del cwd aunque exista un `~/.gitbot` global con bots ajenos — era la causa de que el bootstrap se saltara ("bots already exist") en proyectos nuevos.
   - Prioridad final: `GITBOT_DATA_DIR`/`GRASS_DATA_DIR` (override) → `--bootstrap`/`-b` → `.gitbot` local → `~/.gitbot` → `~/.grass` → crear `.gitbot` local.
