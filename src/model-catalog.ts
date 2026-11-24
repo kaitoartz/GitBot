@@ -131,7 +131,10 @@ function providerOptions(providerID: string): { baseURL?: string; apiKey?: strin
   }
   const config = readOpencodeConfig();
   const provider = config?.provider?.[providerID] ?? config?.providers?.[providerID];
-  const options = provider?.options ?? {};
+  // OpenCode 1.x keeps provider connection fields under `options`; 2.x moved
+  // them to `settings`. Read both so a newer opencode.jsonc with `settings`
+  // doesn't make the catalog report "no baseURL" (GIT-CATALOG-1).
+  const options = { ...(provider?.options ?? {}), ...(provider?.settings ?? {}) };
   return {
     baseURL: typeof options.baseURL === "string" ? options.baseURL : undefined,
     apiKey: typeof options.apiKey === "string" ? options.apiKey : undefined,

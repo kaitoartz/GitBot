@@ -24,6 +24,11 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CATALOG-1]** El editor de modelos vuelve a cargar el catálogo ("catalog unavailable — add models manually" / `Provider "magpie" has no baseURL`).
+  - Causa: el `opencode.jsonc` nuevo (gana por mtime) declara la conexión del provider con la forma de OpenCode 2.x (`providers.magpie.settings.baseURL`), mientras GitBot solo leía la de 1.x (`provider.options.baseURL`) → `providerOptions()` devolvía sin baseURL y el catálogo marcaba `unavailable`.
+  - `src/model-catalog.ts`: `providerOptions()` ahora mezcla `options` (1.x) y `settings` (2.x); lee tanto `provider` como `providers`. Verificado contra el jsonc real: `baseURL: http://127.0.0.1:3425/v1`, apiKey presente.
+  - No es un problema de modelos faltantes: los 151 refs del arsenal del usuario están todos en el registro de OpenCode (403 modelos).
+
 - [x] **[GIT-CORE-2C]** Bootstrap ya no revienta con ENOENT en proyectos sin carpeta `docs/`.
   - `runMagpieProbe()` en `src/bootstrap.ts` ahora pasa `--md <dataDir>/MAGPIE-MODELS.md` además de `--json`/`--probe-cache`; antes el script caía al default `docs/MAGPIE-MODELS.md` relativo al cwd, y como `docs/` no existe en un proyecto nuevo, `writeFileSync` tiraba ENOENT → probe rechazado → `working=[]` → todos los grupos/bots se skipeaban (lista en blanco).
   - `scripts/magpie-catalog.mjs`: `mkdirSync(dirname(OUT_MD), {recursive:true})` antes de escribir el markdown, para que correr el script directo tampoco dependa de que `docs/` exista.
