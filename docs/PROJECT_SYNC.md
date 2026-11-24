@@ -24,6 +24,11 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-SKILLS-8]** Skills propias del proyecto en `.gitbot/skills/` se resuelven solas, sin copiarlas a la librería global de Magpie.
+  - `skillRoots()` en `src/skills.ts` ahora incluye `<repo>/.gitbot/skills/` como raíz (`source: "gitbot"`). Antes solo escaneaba `.agents/skills`, `openagentic`, `.claude/skills` y las raíces globales, así que las skills del proyecto se marcaban `missing` y había que copiarlas a mano a `~/.config/magpie/library/skills/`.
+  - Compatible con IDs canónicos: `gitbot:<name>`, `magpie:<name>` (por el fallback `byName` de `resolveSkills`) y nombre pelado resuelven todos al `SKILL.md` local.
+  - Verificado con proyecto temporal: root `gitbot` count=1, los 3 formatos de ID → OK.
+
 - [x] **[GIT-CATALOG-1]** El editor de modelos vuelve a cargar el catálogo ("catalog unavailable — add models manually" / `Provider "magpie" has no baseURL`).
   - Causa: el `opencode.jsonc` nuevo (gana por mtime) declara la conexión del provider con la forma de OpenCode 2.x (`providers.magpie.settings.baseURL`), mientras GitBot solo leía la de 1.x (`provider.options.baseURL`) → `providerOptions()` devolvía sin baseURL y el catálogo marcaba `unavailable`.
   - `src/model-catalog.ts`: `providerOptions()` ahora mezcla `options` (1.x) y `settings` (2.x); lee tanto `provider` como `providers`. Verificado contra el jsonc real: `baseURL: http://127.0.0.1:3425/v1`, apiKey presente.

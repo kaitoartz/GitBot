@@ -69,6 +69,10 @@ export function skillRoots(repoPath?: string): SkillRoot[] {
   const repo = repoPath?.trim();
   if (repo) {
     roots.push(
+      // Project-owned skills that travel with the GitBot store. Without this
+      // root, skills placed in <repo>/.gitbot/skills/ resolve as missing and
+      // have to be copied into Magpie's global library by hand (GIT-SKILLS-8).
+      { path: join(repo, ".gitbot", "skills"), source: "gitbot" },
       { path: join(repo, ".agents", "skills"), source: "repo" },
       { path: join(repo, ".agents", "modules", "openagentic", "skills"), source: "openagentic" },
       { path: join(repo, ".claude", "skills"), source: "repo-claude" },
