@@ -165,7 +165,7 @@ GitBot has no account, telemetry, or hosted database. Bots and thread records li
 ```bash
 gitbot start                 # use port 3000
 gitbot start -p 4000         # choose another port
-gitbot start --bootstrap     # first run: probe Magpie and create the full team + agent docs
+gitbot start --bootstrap     # first run IN A PROJECT: force a local ./.gitbot, probe Magpie and create the full team + agent docs
 gitbot start --caffeinate    # keep a Mac awake during long jobs
 gitbot start --public-url https://example.trycloudflare.com
                              # QR for a tunnel instead of the LAN address

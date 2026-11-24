@@ -15,11 +15,19 @@ GitBot/scripts/presets/*.json       → plantilla del equipo
 
 ## Atajo: `gitbot start --bootstrap`
 
-Para un proyecto nuevo, la vía corta es arrancar con el flag:
+Para un proyecto nuevo, la vía corta es arrancar con el flag **desde la carpeta
+del proyecto**:
 
 ```bash
+cd C:/ruta/a/mi-proyecto
 gitbot start --bootstrap
 ```
+
+El flag fuerza el almacén `./.gitbot` **de esta carpeta**, creándolo si no
+existe — aunque ya tengas un `~/.gitbot` global con bots de otros proyectos. Así
+el equipo nuevo no se mezcla ni se salta el bootstrap por bots ajenos. (Sin el
+flag, un proyecto sin `.gitbot` sigue cayendo al global, comportamiento
+histórico. Para forzar a mano, `GITBOT_DATA_DIR` sigue teniendo prioridad.)
 
 Si el proyecto **no tiene bots todavía**, el server:
 

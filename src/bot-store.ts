@@ -103,11 +103,14 @@ export type NewBot = Partial<Bot> & Pick<Bot, "name">;
 // Resuelve el almacén de datos (bots, threads, routing-groups, ledger, lock).
 // Prioridad:
 //  1. GITBOT_DATA_DIR / GRASS_DATA_DIR: override explícito del usuario.
-//  2. .gitbot dentro del cwd: cada proyecto tiene su propio almacén cuando
+//  2. --bootstrap / -b: fuerza el .gitbot del cwd, creándolo si hace falta.
+//     Si no, un ~/.gitbot global existente ganaba y el bootstrap se saltaba
+//     porque ya había bots ajenos al proyecto (GIT-CORE-2B).
+//  3. .gitbot dentro del cwd: cada proyecto tiene su propio almacén cuando
 //     arranca gitbot desde su carpeta. Así no se mezclan bots de proyectos
 //     distintos.
-//  3. ~/.gitbot: almacén global del usuario (comportamiento histórico).
-//  4. ~/.grass: ubicación pre-rename, solo si ~/.gitbot no existe.
+//  4. ~/.gitbot: almacén global del usuario (comportamiento histórico).
+//  5. ~/.grass: ubicación pre-rename, solo si ~/.gitbot no existe.
 function resolveDataDir(): string {
   if (process.env.GITBOT_DATA_DIR) {
     const dir = process.env.GITBOT_DATA_DIR;
@@ -121,6 +124,17 @@ function resolveDataDir(): string {
   }
 
   const local = join(process.cwd(), ".gitbot");
+
+  // `gitbot start --bootstrap` must seed THIS project, not the user's global
+  // store. dataDir() is computed at module load (before Commander parses the
+  // flag), so read process.argv directly. Env vars above still win.
+  const wantsBootstrap =
+    process.argv.includes("--bootstrap") || process.argv.includes("-b");
+  if (wantsBootstrap) {
+    if (!existsSync(local)) mkdirSync(local, { recursive: true });
+    return local;
+  }
+
   if (existsSync(local)) return local;
 
   const current = join(homedir(), ".gitbot");

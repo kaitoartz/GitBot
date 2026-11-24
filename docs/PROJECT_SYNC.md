@@ -24,6 +24,11 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CORE-2B]** `gitbot start --bootstrap` fuerza el `.gitbot` local del proyecto, sin necesidad de `GITBOT_DATA_DIR`.
+  - `resolveDataDir()` en `src/bot-store.ts` lee `process.argv` (se resuelve al cargar el módulo, antes de que Commander parsee el flag) y, con `--bootstrap`/`-b`, crea y usa `./.gitbot` del cwd aunque exista un `~/.gitbot` global con bots ajenos — era la causa de que el bootstrap se saltara ("bots already exist") en proyectos nuevos.
+  - Prioridad final: `GITBOT_DATA_DIR`/`GRASS_DATA_DIR` (override) → `--bootstrap`/`-b` → `.gitbot` local → `~/.gitbot` → `~/.grass` → crear `.gitbot` local.
+  - Sin el flag se mantiene el comportamiento retrocompatible (proyecto sin `.gitbot` cae al global). Verificado con probe de argv: flag corto/largo y env override resuelven al directorio correcto.
+
 - [x] **[GIT-CORE-2]** Auto-bootstrap del equipo: `gitbot start --bootstrap` deja un proyecto nuevo usable en un solo paso, sin correr scripts a mano.
   - `src/bootstrap.ts`: si el proyecto no tiene bots, corre `scripts/magpie-catalog.mjs --probe`, se queda con ids `probed:true` y excluye lanes que no funcionan bajo OpenCode (`antigravity`), crea 9 routing groups (8 de rol + `Lab · todos`) y 8 bots (Orquestador, Planeador, Frontend, Backend, UX/UI, Diseño, QA, Docs) con skills y `temperature`.
   - Escribe en `.gitbot/` del proyecto: `agents/<rol>.md` (ficha por bot, slug seguro para "UX/UI") y `team-bootstrap.md` (contrato de la API + tabla de bots para delegar).
