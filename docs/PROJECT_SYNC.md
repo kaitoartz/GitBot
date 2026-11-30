@@ -24,6 +24,11 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CHAT-3]** Después de abortar, al volver al chat se ven los mensajes del turno abortado (no desaparecen) aunque el context window siga mostrando uso.
+  - Regresión de GIT-CHAT-2: limpiar `thread.sdkSessionId` a `null` al abortar evitaba el "Aborted Retry" pero hacía que `/threads/:id/messages` devolviera `[]` (linea `!thread.sdkSessionId ? []`), aunque OpenCode aún tuviera el historial — por eso "no se ven pero no desaparecen, y el context window dice 5%".
+  - `Thread.replaceSessionOnNextTurn?: boolean` nuevo flag: al abortar se conserva el `sdkSessionId` (para historial) y se marca el flag. En el próximo `POST /chat`, `server.ts` pasa `existingId = undefined` (runAgent crea sesión nueva) y `bindSession` re-bindea al nuevo id limpiando el flag.
+  - Verificado end-to-end: prompt → abort → releer mensajes (1 mensaje, `state: idle`, contenido intacto) → reenviar en el MISMO thread → `sdkSessionId` nuevo, flag `false`, sin "Aborted Retry".
+
 - [x] **[GIT-CHAT-2]** Abortar un turno ya no deja el thread podrido con "Aborted Retry".
   - Causa: el endpoint `POST /sessions/:id/abort` abortaba la sesión de OpenCode pero **no limpiaba el `sdkSessionId` del thread**; el próximo mensaje reutilizaba esa sesión abortada (`runAgent` ve `thread.sdkSessionId` y no crea una nueva) → OpenCode responde "Aborted Retry" y el usuario tenía que abrir un chat nuevo.
   - `src/server.ts`: al abortar un agente opencode, guarda el sdk id, hace `updateThread(threadId, { sdkSessionId: null })`, limpia `store.sdkSessionId` y llama `forgetAbortedSession(abortedSdkId)`.

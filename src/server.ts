@@ -232,10 +232,12 @@ export async function handleRequest(
         const abortedSdkId = store.sdkSessionId;
         await opencodeAbort(abortedSdkId, store.repoPath).catch(() => {});
         // An aborted OpenCode session keeps replying "Aborted Retry" to every
-        // later prompt. Unbind the thread so the next message starts a fresh
-        // session instead of resuming a dead one (GIT-CHAT-2). Without this the
-        // user has to open a brand-new chat after every abort.
-        if (store.threadId) updateThread(store.threadId, { sdkSessionId: null });
+        // later prompt, so the next turn must create a fresh session. But keep
+        // the thread's sdkSessionId so the chat can still show this turn's
+        // history when reopened — clearing it made the messages vanish even
+        // though OpenCode still had them (GIT-CHAT-3). A flag marks the id as
+        // dead for the *next* turn only.
+        if (store.threadId) updateThread(store.threadId, { replaceSessionOnNextTurn: true });
         store.sdkSessionId = "";
         forgetAbortedSession(abortedSdkId);
         store.status = "done";
@@ -317,7 +319,12 @@ export async function handleRequest(
           return;
         }
         if (thread.agent !== agent) updateThread(threadId, { agent });
-        existingId = thread.sdkSessionId ?? undefined;
+        // A previous turn was aborted: its OpenCode session is dead, so don't
+        // resume it. Drop the resume handle for THIS turn (runAgent creates a
+        // fresh session). Keep the flag set until bindSession overwrites the id
+        // with the new session; the old id stays meanwhile so reopening the
+        // chat still shows the aborted turn's history (GIT-CHAT-3).
+        existingId = thread.replaceSessionOnNextTurn ? undefined : thread.sdkSessionId ?? undefined;
         model = model ?? bot.model;
         // Bot presets speak their own vocabulary ("auto-approve", "plan"); the
         // session speaks PermissionMode. Translate, or nothing auto-approves.

@@ -82,6 +82,13 @@ export interface Thread {
   agent?: BotAgent;
   /** The agent's own session id — the resume handle. Null until the first turn completes. */
   sdkSessionId: string | null;
+  /**
+   * Set when the user aborts a turn: the current sdkSessionId is dead (OpenCode
+   * keeps answering "Aborted Retry"), so the next turn must create a fresh
+   * session instead of resuming it. The old id is kept until then so the chat
+   * can still show the aborted turn's history (GIT-CHAT-3).
+   */
+  replaceSessionOnNextTurn?: boolean;
   title: string;
   /** True while the title is still auto-derived, so a later turn may improve it. */
   titleIsAuto?: boolean;
@@ -353,7 +360,13 @@ export function deleteThread(id: string): boolean {
  */
 export function bindSession(id: string, sdkSessionId: string): Thread | undefined {
   const thread = getThread(id);
-  if (!thread || thread.sdkSessionId) return thread;
+  if (!thread) return thread;
+  // A previous turn was aborted and the flag says its session is dead: allow
+  // re-binding to the fresh session and clear the flag (GIT-CHAT-3).
+  if (thread.replaceSessionOnNextTurn) {
+    return updateThread(id, { sdkSessionId, replaceSessionOnNextTurn: false });
+  }
+  if (thread.sdkSessionId) return thread;
   return updateThread(id, { sdkSessionId });
 }
 
