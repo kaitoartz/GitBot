@@ -1184,6 +1184,19 @@ export async function abortSession(sdkSessionId: string, directory: string = "")
 }
 
 /**
+ * Forget OpenCode's handle after a user abort. An aborted session keeps
+ * answering "Aborted Retry" to every later prompt, so the thread must not
+ * resume it — the next turn has to create a fresh one (GIT-CHAT-2). Only the
+ * sdk id mappings are dropped here; clearing the stored thread handle is the
+ * caller's job (it owns the store).
+ */
+export function forgetAbortedSession(sdkSessionId: string): void {
+  if (!sdkSessionId) return;
+  sdkIdToGitbotId.delete(sdkSessionId);
+  childSdkIdToRootGitbotId.delete(sdkSessionId);
+}
+
+/**
  * Stage a rewind: OpenCode hides the target message and everything after it,
  * and rolls file changes back when the next prompt is committed. The caller
  * must either send a prompt (commit) or unrevert (cancel).

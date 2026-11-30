@@ -24,6 +24,12 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 
 #### ✅ Completado Recientemente (Done)
 
+- [x] **[GIT-CHAT-2]** Abortar un turno ya no deja el thread podrido con "Aborted Retry".
+  - Causa: el endpoint `POST /sessions/:id/abort` abortaba la sesión de OpenCode pero **no limpiaba el `sdkSessionId` del thread**; el próximo mensaje reutilizaba esa sesión abortada (`runAgent` ve `thread.sdkSessionId` y no crea una nueva) → OpenCode responde "Aborted Retry" y el usuario tenía que abrir un chat nuevo.
+  - `src/server.ts`: al abortar un agente opencode, guarda el sdk id, hace `updateThread(threadId, { sdkSessionId: null })`, limpia `store.sdkSessionId` y llama `forgetAbortedSession(abortedSdkId)`.
+  - `src/start-opencode.ts`: nueva `forgetAbortedSession(sdkId)` borra los mapeos `sdkIdToGitbotId` / `childSdkIdToRootGitbotId` para que eventos tardíos de la sesión abortada no se mezclen.
+  - Verificado end-to-end en servidor aislado: prompt → abort → reenvío en el MISMO thread → `sdkSessionId: null`, nueva sesión de OpenCode creada, sin "Aborted Retry". `bindSession` permite re-bindear porque el guard `if (thread.sdkSessionId)` ya no se dispara.
+
 - [x] **[GIT-SKILLS-8]** Skills propias del proyecto en `.gitbot/skills/` se resuelven solas, sin copiarlas a la librería global de Magpie.
   - `skillRoots()` en `src/skills.ts` ahora incluye `<repo>/.gitbot/skills/` como raíz (`source: "gitbot"`). Antes solo escaneaba `.agents/skills`, `openagentic`, `.claude/skills` y las raíces globales, así que las skills del proyecto se marcaban `missing` y había que copiarlas a mano a `~/.config/magpie/library/skills/`.
   - Compatible con IDs canónicos: `gitbot:<name>`, `magpie:<name>` (por el fallback `byName` de `resolveSkills`) y nombre pelado resuelven todos al `SKILL.md` local.

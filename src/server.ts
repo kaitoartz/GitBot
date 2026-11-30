@@ -28,7 +28,7 @@ import {
   type BotPreset,
 } from "./server-common";
 import { initAgent as initClaudeCode, runAgent as runClaudeCode, listSessions as listClaudeSessions, loadTranscript } from "./start-claude-code";
-import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOpencode, listSessions as listOpencodeSessions, getSessionHistory, abortSession as opencodeAbort, respondPermission as opencodePermission, reconcileTurnStatus, getOpencodeClientForDir } from "./start-opencode";
+import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOpencode, listSessions as listOpencodeSessions, getSessionHistory, abortSession as opencodeAbort, forgetAbortedSession, respondPermission as opencodePermission, reconcileTurnStatus, getOpencodeClientForDir } from "./start-opencode";
 import { initAgent as initCodex, runAgent as runCodex, listSessions as listCodexSessions, loadTranscript as loadCodexTranscript } from "./start-codex";
 import { handleBotRoutes } from "./bot-routes";
 import { handleMarketplaceRoutes } from "./marketplace-proxy";
@@ -229,7 +229,15 @@ export async function handleRequest(
       } else if (store.agent === "codex" && store.abortController) {
         store.abortController.abort();
       } else if (store.agent === "opencode" && store.sdkSessionId) {
-        await opencodeAbort(store.sdkSessionId, store.repoPath).catch(() => {});
+        const abortedSdkId = store.sdkSessionId;
+        await opencodeAbort(abortedSdkId, store.repoPath).catch(() => {});
+        // An aborted OpenCode session keeps replying "Aborted Retry" to every
+        // later prompt. Unbind the thread so the next message starts a fresh
+        // session instead of resuming a dead one (GIT-CHAT-2). Without this the
+        // user has to open a brand-new chat after every abort.
+        if (store.threadId) updateThread(store.threadId, { sdkSessionId: null });
+        store.sdkSessionId = "";
+        forgetAbortedSession(abortedSdkId);
         store.status = "done";
         store.pendingPermissions.clear();
         notifyPermissionsChanged();
