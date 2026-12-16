@@ -1,6 +1,7 @@
 import { execSync, spawn, type ChildProcess } from "child_process";
 import { readFileSync } from "fs";
-import { basename } from "path";
+import { homedir } from "os";
+import { basename, join } from "path";
 import { bindSession, getThread, updateThread } from "./bot-store";
 import {
   GROUP_PREFIX,
@@ -123,6 +124,9 @@ export async function initAgent(): Promise<boolean> {
     const proc = spawn(bin.bin, ["serve", "--hostname=127.0.0.1", `--port=${OPENCODE_PORT}`], {
       env: {
         ...process.env,
+        // Isolate OpenCode 1.x SQLite data from OpenCode 2.x (~/.local/share/opencode),
+        // whose schema migration drops columns 1.x expects (e.g. `project_id`).
+        XDG_DATA_HOME: process.env.GITBOT_OPENCODE_DATA_HOME || join(homedir(), ".gitbot", "opencode-v1-data"),
         // The SDK's own launcher passes the permission config this way.
         OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: permissionConfig }),
       },
@@ -301,7 +305,13 @@ export async function runAgent(store: SessionStore): Promise<void> {
         body: { title: `[${repoName}] ${firstLine.slice(0, 60) || (pending.length || legacyAttachments.length ? "Attachment message" : "New chat")}` },
         query: { directory: store.repoPath },
       });
-      const sdkId = (sessionResult.data as any).id as string;
+      const sdkId = (sessionResult.data as any)?.id as string | undefined;
+      if (!sdkId) {
+        const detail = (sessionResult as any)?.error
+          ? JSON.stringify((sessionResult as any).error)
+          : "OpenCode server returned no session data (check that OpenCode 1.x is running on port 4096)";
+        throw new Error(`Failed to create OpenCode session: ${detail}`);
+      }
       store.sdkSessionId = sdkId;
       // Bind the hub thread to its conversation, so its next turn resumes it.
       if (store.threadId) bindSession(store.threadId, sdkId);
