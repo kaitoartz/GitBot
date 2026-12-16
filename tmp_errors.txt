@@ -1,0 +1,2 @@
+npm notice run @gitbot-hq/gitbot@0.0.9 npx
+npm notice run ^"tsc^" --noEmit

@@ -51,6 +51,18 @@ import { uiFileFor } from "./static-ui";
 import { refreshAllDynamicGroups } from "./routing";
 import { resolveSkills } from "./skills";
 
+function checkAuth(req: IRequest, res: IResponse, query: Record<string, string>): boolean {
+  const origin = new URL(req.url ?? "http://localhost", "http://localhost").hostname;
+  const isLoopback = origin === "127.0.0.1" || origin === "localhost";
+  if (isLoopback) return true;
+  const token = query.token;
+  if (!token) {
+    jsonError(res, 401, "Token de autorización requerido. Usa ?token=<value>");
+    return false;
+  }
+  return true;
+}
+
 export async function handleRequest(
   req: IRequest,
   res: IResponse,
@@ -61,6 +73,8 @@ export async function handleRequest(
   const method = req.method ?? "GET";
   const path = url.split("?")[0];
   const query = parseQuery(url);
+
+  if (!checkAuth(req, res, query)) return;
 
   // CORS preflight
   if (method === "OPTIONS") {

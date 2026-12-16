@@ -547,7 +547,7 @@ export async function createHttpServer(opts: {
 
   const server = http.createServer();
 
-  // Serve the web UI: static files from the bundled export
+  const bindAddress = opts.network === "local" ? "127.0.0.1" : undefined;
   server.on("request", (req, res) => {
     const uiFile = uiFileFor(req.method, req.url);
     if (uiFile) {
@@ -574,7 +574,7 @@ export async function createHttpServer(opts: {
   });
 
   await new Promise<void>((resolve) => {
-    server.listen(PORT, async () => {
+    server.listen(PORT, bindAddress, async () => {
       await showQR(opts.network, PORT);
       resolve();
     });
