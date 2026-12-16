@@ -224,21 +224,18 @@ GitBot speaks the OpenCode **v1** HTTP API (`1.x`). If you already use OpenCode 
 
 ```powershell
 # Install OpenCode 1.x in a separate folder
-mkdir $HOME\opencode-v1
-cd $HOME\opencode-v1
+mkdir $HOME\tools\opencode-v1 -Force
+cd $HOME\tools\opencode-v1
 npm init -y
 npm install opencode-ai@1.19.3
 
-# Find the 1.x binary and set GITBOT_OPENCODE_BIN (Windows PowerShell)
-$bin = (Get-ChildItem "$HOME\opencode-v1\node_modules" -Recurse -Filter "opencode.exe" | Select-Object -First 1).FullName
+# Point GITBOT_OPENCODE_BIN to the 1.x binary (permanent + current terminal)
+$bin = "$HOME\tools\opencode-v1\node_modules\opencode-ai\bin\opencode.exe"
 [Environment]::SetEnvironmentVariable("GITBOT_OPENCODE_BIN", $bin, "User")
-```
+$env:GITBOT_OPENCODE_BIN = $bin
 
-Open a **new terminal** and verify:
-
-```powershell
-echo $env:GITBOT_OPENCODE_BIN
-& $env:GITBOT_OPENCODE_BIN --version   # should print 1.x
+# Verify (should print 1.19.3)
+& $env:GITBOT_OPENCODE_BIN --version
 ```
 
 ### 3. Local config (Magpie, Skills, MCPs) and `--bootstrap`
