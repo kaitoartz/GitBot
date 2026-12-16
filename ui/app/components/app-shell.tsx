@@ -14,6 +14,7 @@ import { SearchIcon } from "@animateicons/react/lucide/search-icon";
 import { TrashIcon } from "@animateicons/react/lucide/trash-icon";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import Link from "./page-link";
 import { useUserProfile } from "./app-providers";
 
@@ -35,7 +36,8 @@ import BotFace from "./bot-face";
 import { chatMascotActivity } from "../lib/chat-mascot-activity";
 import BotName from "./bot-name";
 import { botTile } from "./bot-avatar";
-import TopBar from "./top-bar";
+import TopBar, { type ViewMode } from "./top-bar";
+import SettingsModal, { applyAppearancePrefs, loadAppearancePrefs } from "./settings-modal";
 
 import {
   botSetupAction,
@@ -51,6 +53,7 @@ import { getAvatarPref, setAvatarPref, resolveAvatar, defaultMascotFor, type Ava
 import { loadBotOrder, saveBotOrder } from "../lib/bot-order";
 import type { Bot, ThreadFull } from "../lib/gitbot";
 import { setupPrompt, type SetupRunKind } from "../lib/setup";
+import useGlobalShortcuts from "../hooks/use-global-shortcuts";
 import { useScrollEdge } from "../lib/use-scroll-edge";
 import "../v2-theme.css";
 import "../onboarding/onboarding.css";
@@ -66,6 +69,50 @@ const THREADS_MIN = 200;
 const THREADS_MAX = 480;
 const SIDE_WIDTH_KEY = "gitbot-v2-side-width";
 const THREADS_WIDTH_KEY = "gitbot-v2-threads-width";
+// Console vs Companion view mode (GIT-UI-11): persisted in localStorage.
+const VIEW_MODE_STORAGE_KEY = "gitbot-view-mode";
+// Smart session grouping (GIT-UI-10): group order and the localStorage
+// key holding which groups are collapsed.
+const SESSION_GROUP_LABELS = ["Hoy", "Ayer", "Últimos 7 días", "Anteriores"];
+const SESSION_GROUP_COLLAPSED_KEY = "gitbot:thread-group-collapsed";
+
+function loadViewMode(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "companion" ? "companion" : "console";
+  } catch {
+    return "console";
+  }
+}
+
+function loadCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SESSION_GROUP_COLLAPSED_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, boolean>;
+  } catch {
+    // corrupted storage — start expanded
+  }
+  return {};
+}
+
+/** True when the viewport is narrow (<768px). */
+function isCompactViewport(): boolean {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
+
+/** Date bucket for a thread's updatedAt: Hoy, Ayer, Últimos 7 días, Anteriores. */
+function sessionGroupLabel(updatedAt: string): string {
+  const date = new Date(updatedAt);
+  if (Number.isNaN(date.getTime())) return "Anteriores";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+  const startOfSevenDays = startOfToday - 7 * 24 * 60 * 60 * 1000;
+  const t = date.getTime();
+  if (t >= startOfToday) return "Hoy";
+  if (t >= startOfYesterday) return "Ayer";
+  if (t >= startOfSevenDays) return "Últimos 7 días";
+  return "Anteriores";
+}
 
 function storeWidth(key: string, value: number) {
   try {
@@ -85,6 +132,8 @@ function avatarFor(id: string): AvatarPref {
 function needsSetup(bot: Bot) {
   return !!bot.setupInstructions && bot.setupStatus !== "complete";
 }
+
+type SessionGroup = { label: string; threads: ThreadFull[] };
 
 type Modal = { kind: "share"; bot: Bot; view?: "options" | "code" | "publish" } | { kind: "import" } | { kind: "create-agent" } | { kind: "delete-thread"; thread: ThreadFull } | null;
 
@@ -149,9 +198,60 @@ export default function V2() {
   const [iconSet, setIconSet] = useState<"full" | "solo">("full");
   const [iconsDim, setIconsDim] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Console vs Companion view mode (GIT-UI-11). The manual override (a
+  // user toggle) is remembered in a ref so the auto-switch on narrow
+  // viewports (< 768px) stops fighting it.
+  const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    applyAppearancePrefs(loadAppearancePrefs());
+    function onKey(ev: KeyboardEvent) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === ",") {
+        ev.preventDefault();
+        setSettingsOpen((o) => !o);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const manualViewMode = useRef(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+    } catch {
+      // private mode — mode won't persist
+    }
+  }, [viewMode]);
+  useEffect(() => {
+    function syncAuto() {
+      if (manualViewMode.current) return;
+      if (isCompactViewport()) setViewMode("companion");
+    }
+    syncAuto();
+    window.addEventListener("resize", syncAuto);
+    return () => window.removeEventListener("resize", syncAuto);
+  }, []);
+  function toggleViewMode() {
+    manualViewMode.current = true;
+    setViewMode((mode) => (mode === "console" ? "companion" : "console"));
+  }
+
   // Header search: the row morphs — title/collapse/import collapse away,
   // the box opens between search and +, and + rotates 45° into its close.
   const [searchOpen, setSearchOpen] = useState(false);
+  // Session group collapse/expand (GIT-UI-10), persisted per group.
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSION_GROUP_COLLAPSED_KEY, JSON.stringify(collapsedGroups));
+    } catch {
+      // private mode — collapse state won't persist
+    }
+  }, [collapsedGroups]);
+  function toggleSessionGroup(label: string) {
+    setCollapsedGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  }
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -211,6 +311,16 @@ export default function V2() {
     setThreadQuery("");
     threadSearchBtnRef.current?.focus({ preventScroll: true });
   }
+
+  useGlobalShortcuts(
+    {
+      newThread:       () => newThread(),
+      toggleCompanion: () => toggleViewMode(),
+      searchBots:      () => searchOpen ? closeSearch() : setSearchOpen(true),
+      searchThreads:   () => threadSearchOpen ? closeThreadSearch() : setThreadSearchOpen(true),
+    },
+    !modal && !learnMore && !userOpen,
+  );
   const startX = useRef(0);
   const startWidth = useRef(DEFAULT_WIDTH);
   const tStartX = useRef(0);
@@ -383,6 +493,20 @@ export default function V2() {
   const visibleThreads = threadSearchText
     ? workThreads.filter((t) => t.title.toLowerCase().includes(threadSearchText))
     : workThreads;
+  // Smart session grouping (GIT-UI-10): bucket the (search-filtered)
+  // threads by date. The search filters within the groups.
+  const threadGroups: SessionGroup[] = (() => {
+    const map = new Map<string, ThreadFull[]>();
+    for (const t of visibleThreads) {
+      const label = sessionGroupLabel(t.updatedAt);
+      const list = map.get(label);
+      if (list) list.push(t);
+      else map.set(label, [t]);
+    }
+    return SESSION_GROUP_LABELS.filter((label) => map.has(label)).map(
+      (label) => ({ label, threads: map.get(label)! }),
+    );
+  })();
   const botsScrollEdge = useScrollEdge(
     botsScrollRef,
     `${collapsed}:${botsLoading}:${visibleBots.length}`,
@@ -408,11 +532,14 @@ export default function V2() {
     return () => cleanups.forEach((cleanup) => cleanup());
   }, [botsLoading, visibleBots.length, bot?.id, threadsLoading, visibleThreads.length]);
 
+  const threadsReqRef = useRef(0);
   const refreshThreads = useCallback((botId: string) => {
+    const reqId = ++threadsReqRef.current;
     setThreadsLoading(true);
     setThreadsError(null);
     getThreads(botId)
       .then(({ threads }) => {
+        if (threadsReqRef.current !== reqId) return;
         setThreads(threads);
         setThreadByBot((prev) => {
           if (
@@ -427,10 +554,14 @@ export default function V2() {
           return rest;
         });
       })
-      .catch((e) =>
-        setThreadsError(e instanceof Error ? e.message : "Failed to load threads"),
-      )
-      .finally(() => setThreadsLoading(false));
+      .catch((e) => {
+        if (threadsReqRef.current !== reqId) return;
+        setThreadsError(e instanceof Error ? e.message : "Failed to load threads");
+      })
+      .finally(() => {
+        if (threadsReqRef.current !== reqId) return;
+        setThreadsLoading(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -858,7 +989,7 @@ export default function V2() {
   // lands in the app with the new bot selected.
   if (!botsLoading && !botsError && bots.length === 0) {
     return (
-      <div className="page v2">
+      <div className="page v2" data-view-mode={viewMode}>
         <TopBar
           actions={
             <>
@@ -873,6 +1004,8 @@ export default function V2() {
           userName={user.name}
           userPhoto={user.photo}
           onProfile={toggleUserProfile}
+          viewMode={viewMode}
+          onToggleViewMode={toggleViewMode}
         />
         <div className="page-body">
           <OnboardingFlow onDone={loadBots} active={!userOpen} />
@@ -892,7 +1025,7 @@ export default function V2() {
   }
 
   return (
-    <div className="page v2">
+    <div className="page v2" data-view-mode={viewMode}>
       <TopBar
         actions={
           <>
@@ -907,6 +1040,23 @@ export default function V2() {
         userName={user.name}
         userPhoto={user.photo}
         onProfile={toggleUserProfile}
+        viewMode={viewMode}
+        onToggleViewMode={toggleViewMode}
+        bots={orderedBots}
+        threads={workThreads}
+        activeBotId={bot?.id ?? null}
+        activeThreadId={activeThread?.id ?? null}
+        onSelectBot={(id) => setSelectedId(id)}
+        onSelectThread={(id) => {
+          if (bot) setThreadByBot((prev) => ({ ...prev, [bot.id]: id }));
+        }}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        viewMode={viewMode}
+        onToggleViewMode={toggleViewMode}
       />
       <div className="page-body">
         <aside

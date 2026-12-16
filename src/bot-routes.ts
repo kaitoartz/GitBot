@@ -817,8 +817,21 @@ export async function handleBotRoutes(
         : thread.sdkSessionId
           ? "idle"
           : "not_started";
+    // An aborted OpenCode session cannot be resumed, so the thread is bound
+    // to a fresh session. Show the snapshot of the dead one above it instead
+    // of letting that conversation disappear from the chat (GIT-CHAT-4).
+    const handoffMessages = thread.handoff?.summary
+      ? [{
+          id: `handoff-${thread.id}`,
+          role: "assistant",
+          content: [{
+            type: "text",
+            text: `Historial de la sesión anterior (${thread.handoff.sessionId}, abortada por el usuario):\n\n${thread.handoff.summary}`,
+          }],
+        }]
+      : [];
     jsonOk(res, {
-      messages,
+      messages: [...handoffMessages, ...messages],
       state,
       ...(state === "running" && active?.turnStartedAt ? { turnStartedAt: active.turnStartedAt } : {}),
       ...(state === "running" && active?.pendingPermissions?.size

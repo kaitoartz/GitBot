@@ -1158,3 +1158,152 @@
   border: 1px dashed var(--faint);
   border-radius: var(--radius-sm);
 }
+
+/* ------------------------------------------------------------------
+   GIT-UI-10: Smart session grouping — sticky group headers with
+   count and a collapse/expand toggle (persisted in localStorage).
+   ------------------------------------------------------------------ */
+.session-group-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.session-group-header .session-group-name {
+  font-weight: 600;
+  color: var(--text);
+}
+.session-group-header .session-group-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+}
+.session-group-toggle {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.session-group-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------
+   GIT-UI-11/12: Companion mode — hide the sidebars and dock the
+   chat column at 420px (transition 200ms).
+   ------------------------------------------------------------------ */
+.v2[data-view-mode="companion"] .side,
+.v2[data-view-mode="companion"] .threads {
+  display: none;
+}
+.v2[data-view-mode="companion"] .chat-col {
+  width: 100%;
+  max-width: 900px;
+  flex: 1 1 auto;
+  margin-inline: auto;
+  min-width: 0;
+  transition: width 200ms ease, max-width 200ms ease;
+}
+
+/* ------------------------------------------------------------------
+   Chat: floating scroll-to-bottom button (data-slot="scroll-to-bottom"),
+   shown when the user has scrolled up during a conversation.
+   ------------------------------------------------------------------ */
+.scroll-to-bottom {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 50;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.scroll-to-bottom:hover {
+  background: var(--surface-2);
+}
+
+/* ------------------------------------------------------------------
+   TopBar: Bot/Thread switchers (Companion mode) with search,
+   keyboard navigation and Escape to close.
+   ------------------------------------------------------------------ */
+.topbar-actions {
+  position: relative;
+}
+.topbar-switcher-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+.topbar-switcher-panel input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.topbar-switcher-panel button[role="option"] {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.topbar-switcher-panel button[role="option"].is-highlight {
+  background: var(--surface-active);
+}
+.topbar-switcher-empty {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

@@ -548,6 +548,12 @@ function writeTeamBootstrapMd(
     "5. Poll `GET /threads/:id/messages` hasta que `state` sea `idle` o aparezca un mensaje `assistant`.",
     "6. Si `state` es `running` con `pendingPermissions`, el bot espera aprobación: avisa al usuario en lugar de reintentar.",
     "",
+    "## Uso de Skills, MCPs y Herramientas del Workspace",
+    "",
+    "- **Skills asignadas**: Cada bot debe revisar y aplicar las skills que tiene asignadas (leyendo su `SKILL.md` correspondiente cuando la tarea lo requiera) en lugar de improvisar.",
+    "- **Servidores MCP**: Los bots deben utilizar los servidores MCP configurados en el workspace siempre que aporten contexto, lectura/escritura o integración directa.",
+    "- **Herramientas del workspace**: Aprovechar todas las herramientas disponibles en el entorno (búsqueda, lectura/edición de archivos, terminal, tests, etc.) para verificar cambios antes de reportar resultados.",
+    "",
   ].join("\n");
   writeFileSync(join(dir, "team-bootstrap.md"), lines, "utf-8");
 }

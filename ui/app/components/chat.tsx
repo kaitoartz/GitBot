@@ -23,11 +23,18 @@ import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { BellIcon } from "@animateicons/react/lucide/bell-icon";
 import { BellOffIcon } from "@animateicons/react/lucide/bell-off-icon";
 
-import { Children, Fragment, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 
 import LoadingState from "./loading-state";
+import ModelPickerPopover, { providerIcon, type ModelOption } from "./chat-ui/model-picker-popover";
+import PromptHistoryOverlay, { type HistoryPrompt } from "./chat-ui/prompt-history-overlay";
+import Reasoning from "./chat-ui/reasoning";
+import PlanApprovalCard from "./chat-ui/plan-approval-card";
+import TextShimmer from "./chat-ui/text-shimmer";
+import RichText from "./chat-ui/rich-text";
+import { DaySeparator } from "./chat-ui/day-separator";
+import useGlobalShortcuts from "../hooks/use-global-shortcuts";
+import { SHORTCUTS, formatShortcut, type ShortcutId } from "../lib/shortcuts";
 import BotFace from "./bot-face";
 import BotName from "./bot-name";
 import {
@@ -75,11 +82,11 @@ import { useScrollEdge } from "../lib/use-scroll-edge";
 import { useStatusFavicon } from "../lib/status-favicon";
 import { isMuted, setMuted, requestNotifyPermission } from "../lib/notify-sound";
 import { groupTools, normalizeToolChip, toolSummary, type ToolChip } from "../lib/tool-ui";
-import { parseMarketplaceListing, type MarketplaceListing } from "../lib/marketplace-publish";
 import { presentSetupText, readSetupNeedsInput } from "../lib/setup";
 import RunSummary, { ActionRow } from "./run-summary";
 import QueueTray from "./queue-tray";
-import UsageBar from "./usage-bar";
+import Context from "./chat-ui/context";
+import { StoppedRun } from "./chat-ui/stopped-run";
 
 // Ordered segments: text and tool calls interleave exactly as they
 // arrived, so a turn reads text → tool → text → tool instead of all
@@ -89,6 +96,29 @@ type Seg =
   | { kind: "tools"; tools: ToolChip[] };
 /** A file part that rode with a message: an image preview or a PDF chip. */
 type FileChip = { name: string; mime: string; url: string };
+
+// Persistent drafts: one localStorage entry per thread id
+// (gitbot:draft:<threadId>), so a draft typed in one thread is
+// restored when the user comes back to it.
+function draftStorageKey(threadId: string) {
+  return `gitbot:draft:${threadId}`;
+}
+
+function loadPersistedDraft(threadId: string): string {
+  try {
+    return localStorage.getItem(draftStorageKey(threadId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function persistDraft(threadId: string, text: string) {
+  try {
+    localStorage.setItem(draftStorageKey(threadId), text);
+  } catch {
+    // private mode — drafts just won't persist
+  }
+}
 
 /** Forward slashes, no trailing separator: the shape `@mentions` use. */
 function normalizePath(p: string): string {
@@ -415,78 +445,6 @@ function SubagentTranscript({
   );
 }
 
-function MarketplaceListingCard({ listing, color }: { listing: MarketplaceListing; color?: string }) {
-  const mascot = typeof listing.mascot === "string" ? listing.mascot : listing.mascot?.body;
-  const listingColor = listing.color || (typeof listing.mascot === "object" ? `var(--${listing.mascot.color})` : color);
-  const features = listing.features ?? listing.capabilities;
-  const examplePrompt = listing.examplePrompt ?? listing.starterPrompt;
-  const facts = [
-    ["Agent", listing.agent],
-    ["Model", listing.model],
-    ["Permissions", listing.permissionMode],
-    ["Mascot", mascot],
-    ["Color", typeof listing.mascot === "object" ? listing.mascot.color : listing.color],
-    ["Author", listing.author ? `${listing.author.name} (@${listing.author.github})` : undefined],
-  ].filter((fact): fact is [string, string] => !!fact[1]);
-  return (
-    <section className="marketplace-listing-card" style={{ "--listing-color": listingColor } as React.CSSProperties} aria-label={`${listing.name} marketplace listing`}>
-      <header className="marketplace-listing-head">
-        <span className="marketplace-listing-emoji" aria-hidden="true">{listing.emoji || "🤖"}</span>
-        <div>
-          {listing.category && <span className="marketplace-listing-category">{listing.category}</span>}
-          <h3>{listing.name}</h3>
-          <p>{listing.description}</p>
-        </div>
-        <span className="marketplace-listing-state">Draft</span>
-      </header>
-      {facts.length > 0 && (
-        <dl className="marketplace-listing-facts">
-          {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        </dl>
-      )}
-      {!!listing.tags?.length && <p className="marketplace-listing-tags"><b>Tags</b>{listing.tags.join(", ")}</p>}
-      {!!listing.allowedTools?.length && <p className="marketplace-listing-tags"><b>Allowed tools</b>{listing.allowedTools.join(", ")}</p>}
-      {!!listing.disallowedTools?.length && <p className="marketplace-listing-tags"><b>Blocked tools</b>{listing.disallowedTools.join(", ")}</p>}
-      {listing.about && <section className="marketplace-listing-section"><h4>About</h4><p>{listing.about}</p></section>}
-      {!!features?.length && (
-        <section className="marketplace-listing-section">
-          <h4>Features</h4>
-          <ul>{features.map((item) => <li key={item}><AnimatedActionIcon icon={CheckIcon} size={15} aria-hidden="true" /><span>{item}</span></li>)}</ul>
-        </section>
-      )}
-      {examplePrompt && <section className="marketplace-listing-section"><h4>Example prompt</h4><blockquote>{examplePrompt}</blockquote></section>}
-      {listing.instructions && <section className="marketplace-listing-section"><h4>Instructions</h4><pre>{listing.instructions}</pre></section>}
-      {listing.setupInstructions && <section className="marketplace-listing-section"><h4>Setup instructions</h4><pre>{listing.setupInstructions}</pre></section>}
-    </section>
-  );
-}
-
-function RichText({ text, botColor }: { text: string; botColor?: string }) {
-  return (
-    <div className="md">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          pre: ({ children }) => {
-            const child = Children.toArray(children)[0];
-            if (isValidElement<{ className?: string; children?: ReactNode }>(child) && child.props.className === "language-marketplace-listing") {
-              const listing = parseMarketplaceListing(String(child.props.children).trim());
-              if (listing) return <MarketplaceListingCard listing={listing} color={botColor} />;
-            }
-            return <pre>{children}</pre>;
-          },
-          a: ({ node, href, children, ...props }) =>
-            href && /^https?:\/\//i.test(href)
-              ? <a href={href} target="_blank" rel="noreferrer" {...props}>{children}</a>
-              : <span>{children}</span>,
-        }}
-      >
-      {text}
-      </Markdown>
-    </div>
-  );
-}
-
 // One grouped activity row lives in run-summary.tsx (shared with the
 // end-of-turn card).
 
@@ -526,18 +484,8 @@ function revealSegs(segs: Seg[], shown: number): Seg[] {
 // Loading state shaped like the conversation replacing it: user bubbles
 // right, assistant lines left. Bars reuse .skel i (shimmer +
 // reduced-motion handling) — only the exchange layout lives here.
-function ChatSkeleton({ label }: { label: string }) {
-  return (
-    <div className="skel chat-skel" aria-label={label} aria-hidden="true">
-      <i className="chat-skel-user" style={{ width: "38%" }} />
-      <i style={{ width: "96%" }} />
-      <i style={{ width: "82%" }} />
-      <i style={{ width: "64%" }} />
-      <i className="chat-skel-user" style={{ width: "27%" }} />
-      <i style={{ width: "91%" }} />
-      <i style={{ width: "57%" }} />
-    </div>
-  );
+function ChatSkeleton({ label: _label }: { label: string }) {
+  return null;
 }
 
 function ConversationEmptySkeleton({ withButton = false }: { withButton?: boolean }) {
@@ -762,7 +710,14 @@ export default function Chat({
   // const pendingSteer = useRef<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyErrorId, setCopyErrorId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
+  // setDraft mirrors the text into the per-thread in-memory stash and
+  // persists it to localStorage (gitbot:draft:<threadId>) for the
+  // current thread.
+  function setDraft(text: string) {
+    setDraftState(text);
+    if (threadRef.current) persistDraft(threadRef.current, text);
+  }
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const attachmentsRef = useRef<PendingAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -1035,24 +990,60 @@ export default function Chat({
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }
 
-  function loadHistory(tid: string, scroll = false) {
-    setLoading(true);
+  function scrollToBottomClick() {
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    }
+  }
+
+  const historyCacheRef = useRef<Record<string, Msg[]>>({});
+
+  function loadHistory(tid: string, scroll = true) {
+    const cached = historyCacheRef.current[tid];
+    if (cached) {
+      setMsgs(cached);
+      setLoading(false);
+      if (scroll) {
+        stick.current = true;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const el = scrollRef.current;
+            if (el) el.scrollTop = el.scrollHeight;
+          });
+        });
+      }
+    } else {
+      setLoading(true);
+    }
     setHistoryError(null);
     getMessages(tid)
       .then(({ messages }) => {
         if (threadRef.current !== tid) return;
         const flat = flattenMsgs(messages);
         applyOverlays(tid, flat);
+        historyCacheRef.current[tid] = flat;
         setMsgs(flat);
       })
       .catch((e) => {
         if (threadRef.current !== tid) return;
-        setHistoryError(errText(e));
+        if (!cached) setHistoryError(errText(e));
       })
       .finally(() => {
         if (threadRef.current !== tid) return;
         setLoading(false);
-        if (scroll) requestAnimationFrame(scrollDown);
+        if (scroll) {
+          stick.current = true;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const el = scrollRef.current;
+              if (el) el.scrollTop = el.scrollHeight;
+            });
+          });
+        }
       });
   }
 
@@ -1114,7 +1105,9 @@ export default function Chat({
     // follow-up rides back into the draft — never silently dropped.
     const prevId = threadRef.current;
     if (prevId) {
-      drafts.current[prevId] = mergeQueued(queueRef.current, draftRef.current);
+      const stashed = mergeQueued(queueRef.current, draftRef.current);
+      drafts.current[prevId] = stashed;
+      persistDraft(prevId, stashed);
       // Stash this thread's notices before we leave it — they belong to it,
       // and no other chat should see them.
       noticesByThread.current[prevId] = noticesRef.current;
@@ -1150,7 +1143,9 @@ export default function Chat({
     // Steering disabled — kept for reference.
     // pendingSteer.current = null;
     lastPrompt.current = "";
-    const nextDraft = thread?.id ? (drafts.current[thread.id] ?? "") : "";
+    const nextDraft = thread?.id
+      ? (drafts.current[thread.id] ?? loadPersistedDraft(thread.id))
+      : "";
     draftRef.current = nextDraft;
     setDraft(nextDraft);
     if (thread?.id && noticesByThread.current[thread.id]) {
@@ -1167,7 +1162,10 @@ export default function Chat({
         box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
       }
     });
-    if (!thread) return;
+    if (!thread) {
+      setLoading(false);
+      return;
+    }
     loadHistory(thread.id, true);
     if (thread?.id && noticesByThread.current[thread.id]) {
       const saved = noticesByThread.current[thread.id];
@@ -1266,6 +1264,8 @@ export default function Chat({
   const awaitingApproval = perms.some((p) => p.verdict === undefined);
   // Notification mute (sound + Windows toast), persisted per browser.
   const [notifyMuted, setNotifyMuted] = useState(() => isMuted());
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   function toggleNotifyMute() {
     const next = !notifyMuted;
     setNotifyMuted(next);
@@ -1274,6 +1274,23 @@ export default function Chat({
     // permission, so the first turn already notifies properly.
     if (!next) void requestNotifyPermission();
   }
+  useGlobalShortcuts({
+    focusComposer: () => boxRef.current?.focus(),
+    promptHistory: () => setHistoryOpen(true),
+    copyLastCode: () => {
+      const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
+      if (!lastAssistant) return;
+      const text = msgText(lastAssistant);
+      const match = text.match(/```[^\n]*\n([\s\S]*?)```/g);
+      if (!match) return;
+      const last = match[match.length - 1];
+      const code = last.replace(/^```[^\n]*\n/, "").replace(/```$/, "");
+      void copyText("shortcut", code);
+    },
+    cheatSheet: () => setCheatSheetOpen((v) => !v),
+    openModelPicker: () => setActiveMenu((m) => m === "routing" ? null : "routing"),
+  });
+
   useStatusFavicon(
     awaitingApproval
       ? "attention"
@@ -1285,32 +1302,33 @@ export default function Chat({
     botName,
   );
 
-  // Typewriter: reveal the live bubble a few chars at a time.
+  // Typewriter: reveal the live bubble a few chars at a time. Depend on the
+  // total length, not the `live` object: depending on `live` restarts the
+  // interval on every tick, which re-renders the whole thread 40 times/second.
   // Reduced motion completes instantly instead of animating.
+  const liveTotal = live ? liveTextLen(live.segs) : 0;
   useEffect(() => {
     if (!streaming || !live) return;
-    if (liveTextLen(live.segs) <= live.shown) return;
+    if (liveTotal <= live.shown) return;
     if (
       typeof matchMedia !== "undefined" &&
       matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       setLive((prev) =>
-        prev ? { ...prev, shown: liveTextLen(prev.segs) } : prev,
+        prev ? { ...prev, shown: liveTotal } : prev,
       );
       return;
     }
     const timer = window.setInterval(() => {
       setLive((prev) =>
-        !prev || liveTextLen(prev.segs) <= prev.shown
+        !prev || liveTotal <= prev.shown
           ? prev
-          : {
-              ...prev,
-              shown: Math.min(liveTextLen(prev.segs), prev.shown + 6),
-            },
+          : { ...prev, shown: Math.min(liveTotal, prev.shown + 12) },
       );
-    }, 24);
+    }, 40);
     return () => clearInterval(timer);
-  }, [streaming, live]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streaming, liveTotal]);
 
   function ensureLive(): string {
     if (!liveIdRef.current) {
@@ -1473,7 +1491,7 @@ export default function Chat({
             const run = pendingRun.current;
             pendingTools.current = [];
             pendingRun.current = null;
-            if (pending.length > 0 && run) {
+            if ((pending.length > 0 || run?.stopped) && run) {
               const idx = flat
                 .map((m, i) => ({ m, i }))
                 .reverse()
@@ -1769,7 +1787,10 @@ export default function Chat({
   // ---- Path picker: attach a file or folder as an @mention -------------
 
   async function loadPathDir(target?: string, scope: "repo" | "any" = pathScope) {
-    if (!thread) return;
+    if (!thread) {
+      setLoading(false);
+      return;
+    }
     setPathBusy(true);
     setPathError(null);
     try {
@@ -1793,7 +1814,10 @@ export default function Chat({
   }
 
   function openPathPicker() {
-    if (!thread) return;
+    if (!thread) {
+      setLoading(false);
+      return;
+    }
     setPathOpen(true);
     setPathScope("repo");
     setPathQuery("");
@@ -1825,7 +1849,10 @@ export default function Chat({
   /** Put `@repo/relative/path` (inside) or `` `D:/abs/path` `` (outside) in the
    *  composer. Nothing is uploaded: the agent reads the path itself. */
   function insertPathReference(absPath: string, isDir: boolean) {
-    if (!thread) return;
+    if (!thread) {
+      setLoading(false);
+      return;
+    }
     const rel = repoRelativePath(absPath, thread.repoPath);
     if (!rel) {
       setPathError("Pick something inside this repository.");
@@ -2306,7 +2333,10 @@ export default function Chat({
    *  approvals the new mode covers — re-read the pending set to mirror that.
    *  "plan" cannot be applied to a running session, so it only stores. */
   function changeMode(mode: ChatPermissionMode) {
-    if (!thread) return;
+    if (!thread) {
+      setLoading(false);
+      return;
+    }
     const tid = thread.id;
     const before = permissionModesRef.current[tid] ?? safePermissionMode(botPermissionMode, agent);
     rememberMode(tid, mode);
@@ -2355,10 +2385,7 @@ export default function Chat({
   const toolbar = (onShare || onOpenBot || onNewThread) && (
     <div className="chat-toolbar" aria-label="Chat actions">
       {variant ? (
-        <span className="chat-variant-badge" title="Reasoning level for the next message">
-          <AnimatedActionIcon icon={ZapIcon} size={12} aria-hidden="true" />
-          Thinking {variant}
-        </span>
+        <Reasoning.Variant variant={variant} className="chat-variant-badge" title="Reasoning level for the next message" />
       ) : null}
       {onShare && <ShareDropdown open={activeMenu === "share"} onOpenChange={setShareOpen} onShare={onShare} />}
       {(onOpenBot || onNewThread) && (
@@ -2502,9 +2529,35 @@ export default function Chat({
           </p>
         )}
         {!loading &&
-          visibleMsgs.map((m) => (
-            <article
-              key={m.id}
+          (() => {
+            let lastDay = "";
+            const fmt = new Intl.DateTimeFormat("es", { month: "short", day: "numeric" });
+            return visibleMsgs.map((m) => {
+              let sep: React.ReactElement | null = null;
+              if (m.time != null) {
+                const d = new Date(m.time);
+                const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+                if (dayKey !== lastDay) {
+                  lastDay = dayKey;
+                  const now = new Date();
+                  const today = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+                  const yesterday = new Date(now.getTime() - 86400000);
+                  const yKey = `${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`;
+                  let kind: "today" | "yesterday" | "date";
+                  let label: string;
+                  if (dayKey === today) { kind = "today"; label = "Hoy"; }
+                  else if (dayKey === yKey) { kind = "yesterday"; label = "Ayer"; }
+                  else { kind = "date"; label = fmt.format(d); }
+                  sep = <DaySeparator key={`day-${dayKey}`} day={dayKey} label={label} kind={kind} />;
+                }
+              } else if (lastDay === "" && m === visibleMsgs[0]) {
+                lastDay = "none";
+                sep = <DaySeparator key="day-none" day="" label="Sin fecha" kind="none" />;
+              }
+              return (
+                <Fragment key={m.id}>
+                  {sep}
+                  <article
               className={`${m.role === "user" ? "bubble user" : "bubble assistant"}${m.id.startsWith("m") ? " msg-in" : ""}`}
             >
               {m.attachments?.length ? <MessageAttachments files={m.attachments} /> : null}
@@ -2563,6 +2616,13 @@ export default function Chat({
                     repoPath={thread?.repoPath}
                   />
                 )}
+              {m.role === "assistant" && m.summary?.stopped && (
+                <StoppedRun
+                  secs={m.summary.secs}
+                  onRetry={m.retryPrompt ? () => sendPrompt(m.retryPrompt!) : undefined}
+                  onDiscard={discardQueue}
+                />
+              )}
               {m.role === "assistant" && m.id.startsWith("h") && (
                 <span className="msg-acts">
                   <button
@@ -2639,14 +2699,17 @@ export default function Chat({
                 </span>
               )}
               {m.time != null && (
-                <time className="msg-time" dateTime={new Date(m.time).toISOString()}>
+                <time className="msg-time" data-slot="msg-time" dateTime={new Date(m.time).toISOString()}>
                   {msgTimeLabel(m.time)}
                 </time>
               )}
             </article>
-          ))}
+                </Fragment>
+              );
+            });
+          })()}
         {live && (liveTextLen(live.segs) > 0 || streaming) && (
-          <article key={live.key} className="bubble assistant msg-in">
+          <article key={live.key} className="bubble assistant msg-in live-bubble">
             {revealSegs(live.segs, live.shown).map((s, si) =>
               s.kind === "text" ? (
                 <RichText key={`t${si}`} botColor={botAvatar?.color} text={setup ? presentSetupText(s.text) : s.text} />
@@ -2714,35 +2777,21 @@ export default function Chat({
             </div>
           </div>
         )}
-        {perms.map((p) =>
+        {perms.map((p, pi) =>
           p.verdict === undefined ? (
-            <div key={p.toolUseID} className="perm-card">
-              <b>Allow {p.toolName}?</b>
-              <pre>{JSON.stringify(p.input, null, 2)}</pre>
-              <div className="perm-acts">
-                <button type="button" className="btn-primary" onClick={() => answerPerm(p, true)}>Allow</button>
-                <button type="button" className="btn-secondary" onClick={() => answerPerm(p, false)}>Deny</button>
-                {EDIT_TOOLS.indexOf(p.toolName) !== -1 && permissionMode === "ask-permissions" ? (
-                  <button
-                    type="button"
-                    className="btn-secondary perm-all"
-                    title="Stop asking about file edits in this thread"
-                    onClick={() => changeMode("allow-all-edits")}
-                  >
-                    Allow all edits
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-secondary perm-all"
-                    title="Stop asking in this thread — auto-approve every tool"
-                    onClick={() => changeMode("yolo")}
-                  >
-                    Allow all
-                  </button>
-                )}
-              </div>
-            </div>
+            pi === perms.findIndex((x) => x.verdict === undefined) ? (
+              <PlanApprovalCard
+                key={p.toolUseID}
+                title={`Allow ${p.toolName}?`}
+                description={JSON.stringify(p.input, null, 2)}
+                onApprove={() => answerPerm(p, true)}
+                onDeny={() => answerPerm(p, false)}
+                onApproveAll={() => {
+                  answerPerm(p, true);
+                  changeMode("yolo");
+                }}
+              />
+            ) : null
           ) : (
             <p key={p.toolUseID} className="perm-note">
               {(p.verdict ? "Allowed " : "Denied ") + p.toolName}
@@ -2764,13 +2813,50 @@ export default function Chat({
             )}
           </div>
         )}
-        {activity && (
-          <div className="thinking-row" style={{ color: botAvatar?.color }}>
-            <LoadingState label={activity} variant="Drive" since={turnStart.current || null} />
-          </div>
-        )}
+        <Reasoning streaming={streaming} variant={variant} turnStart={turnStart.current} activity={activity} />
       </section>
       <div className={`chat-scroll-edge chat-scroll-edge-bottom${scrollEdge === "bottom" ? " is-visible" : ""}`} aria-hidden="true" />
+      {cheatSheetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          className="perm-card"
+          style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.6)" }}
+          onClick={(e) => { if (e.target === e.currentTarget) setCheatSheetOpen(false); }}
+        >
+          <div className="md" style={{ background: "var(--gb-surface,#111)", borderRadius: 10, padding: "1.25rem 1.5rem", minWidth: 320, maxWidth: 480 }}>
+            <b style={{ display: "block", marginBottom: "0.75rem" }}>Keyboard shortcuts</b>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85em" }}>
+              <tbody>
+                {(Object.keys(SHORTCUTS) as ShortcutId[]).map((id) => (
+                  <tr key={id}>
+                    <td style={{ padding: "0.25rem 0.5rem 0.25rem 0", color: "var(--gb-text-muted,#9c9c9c)" }}>{SHORTCUTS[id].label}</td>
+                    <td style={{ padding: "0.25rem 0", textAlign: "right" }}><code>{formatShortcut(id)}</code></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ marginTop: "1rem", textAlign: "right" }}>
+              <button type="button" className="btn-secondary btn-compact" onClick={() => setCheatSheetOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {historyOpen && (
+        <PromptHistoryOverlay
+          open={historyOpen}
+          prompts={msgs
+            .filter((m) => m.role === "user")
+            .map((m) => ({ id: m.id, text: msgText(m) }))}
+          onJump={(id) => {
+            const target = msgs.find((m) => m.id === id);
+            if (target) void beginEdit(target);
+            setHistoryOpen(false);
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
       {setup && streaming ? (
         <div className="composer setup-resume-composer">
           {jumpLatest}
@@ -2816,12 +2902,17 @@ export default function Chat({
         </div>
       ) : (
         <div className="composer-dock">
-          <UsageBar
-            threadId={thread?.id ?? null}
-            sessionId={sessionRef.current}
-            agent={thread?.agent ?? "opencode"}
-            streaming={streaming}
-          />
+          <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 var(--space-6)" }}>
+            <Context.Root
+              threadId={thread?.id ?? null}
+              sessionId={sessionRef.current}
+              agent={thread?.agent ?? "opencode"}
+              streaming={streaming}
+            >
+              <Context.Trigger />
+              <Context.Content />
+            </Context.Root>
+          </div>
           <form
             className="composer"
             onSubmit={(e) => {
@@ -3129,6 +3220,16 @@ export default function Chat({
             <div className="composer-controls">
             <button
               type="button"
+              className="icon-btn"
+              onClick={() => setHistoryOpen(true)}
+              title={`Prompt history (${formatShortcut("promptHistory")})`}
+              aria-label="Open prompt history"
+              disabled={!canRewind}
+            >
+              <AnimatedActionIcon icon={HistoryIcon} size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className={`composer-notify-toggle${notifyMuted ? " is-muted" : ""}`}
               onClick={toggleNotifyMute}
               title={notifyMuted ? "Notificaciones silenciadas — click para activar sonido y avisos de Windows" : "Notificaciones activas — click para silenciar"}
@@ -3144,13 +3245,15 @@ export default function Chat({
                   type="button"
                   className={`composer-routing-badge${activeMenu === "routing" ? " is-active" : ""}`}
                   onClick={() => setActiveMenu((menu) => menu === "routing" ? null : "routing")}
-                  title={`${routingGroup.name} · ${activeModel}`}
+                  title={`${routingGroup.name} · ${activeModel} (${formatShortcut("openModelPicker")})`}
                   aria-label={`Model: ${activeModel?.split("/").pop()}`}
                   aria-expanded={activeMenu === "routing"}
                   aria-haspopup="menu"
                   aria-controls="chat-routing-menu"
                 >
-                  <span className="composer-routing-dot" aria-hidden="true" />
+                  <span className="composer-routing-icon" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", opacity: 0.9 }}>
+                    {providerIcon(activeModel ?? "", 14)}
+                  </span>
                   <span className="composer-routing-model">
                     {activeModel?.split("/").pop()}
                   </span>
@@ -3160,45 +3263,20 @@ export default function Chat({
                   <AnimatedActionIcon icon={ChevronDownIcon} size={12} aria-hidden="true" />
                 </button>
                 {activeMenu === "routing" && <>
-                  <div
-                    ref={routingMenuRef}
-                    id="chat-routing-menu"
-                    className="composer-permission-menu composer-routing-menu"
-                    role="menu"
-                    aria-label="Model"
-                    onKeyDown={moveMenuFocus}
-                  >
-                    <div className="composer-permission-menu-title">
-                      <span>Model</span>
-                      <span className="composer-routing-menu-group">{routingGroup.name}</span>
-                    </div>
-                    {routingGroup.models.map((model, i) => (
-                      <button
-                        key={model}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={i === safeRoutingIndex}
-                        title={model}
-                        onClick={() => {
-                          chooseRouting(i);
-                          setActiveMenu(null);
-                          routingButtonRef.current?.focus();
-                        }}
-                      >
-                        <span className="composer-routing-menu-dot" aria-hidden="true" />
-                        <span className="composer-permission-option-copy">
-                          <code>{model.split("/").pop()}</code>
-                          <small>{model}</small>
-                        </span>
-                        {i === safeRoutingIndex && <AnimatedActionIcon icon={CheckIcon} size={15} />}
-                      </button>
-                    ))}
-                    <p>
-                      {streaming
-                        ? "The running turn keeps its model. Your pick starts with the next message."
-                        : "Applies to the next message in this conversation."}
-                    </p>
-                  </div>
+                  <ModelPickerPopover
+                    models={routingGroup.models.map((m, i) => ({ id: m, label: m.split("/").pop() ?? m }))}
+                    value={activeModel ?? ""}
+                    open={activeMenu === "routing"}
+                    onClose={() => setActiveMenu(null)}
+                    onSelect={(id) => {
+                      const idx = routingGroup.models.indexOf(id);
+                      if (idx !== -1) {
+                        chooseRouting(idx);
+                        setActiveMenu(null);
+                        routingButtonRef.current?.focus();
+                      }
+                    }}
+                  />
                   <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close model menu" tabIndex={-1} />
                 </>}
               </div>
@@ -3210,12 +3288,13 @@ export default function Chat({
                 className={`composer-permission-trigger${activeMenu === "permissions" ? " is-active" : ""}`}
                 onClick={() => setActiveMenu((menu) => menu === "permissions" ? null : "permissions")}
                 aria-label={`Permissions: ${permissionOption.label}`}
+                title={permissionOption.label}
                 aria-expanded={activeMenu === "permissions"}
                 aria-haspopup="menu"
                 aria-controls="chat-permission-menu"
               >
                 <AnimatedActionIcon icon={permissionOption.icon} size={16} />
-                <span>{permissionOption.label}</span>
+                <span className="composer-trigger-label">{permissionOption.label}</span>
                 <AnimatedActionIcon icon={ChevronDownIcon} size={13} />
               </button>
               {activeMenu === "permissions" && <>
@@ -3262,12 +3341,13 @@ export default function Chat({
                   className={`composer-permission-trigger${activeMenu === "reasoning" ? " is-active" : ""}`}
                   onClick={() => setActiveMenu((menu) => menu === "reasoning" ? null : "reasoning")}
                   aria-label={`Reasoning: ${variant ?? "default"}`}
+                  title={variant ? `Thinking ${variant}` : "Thinking auto"}
                   aria-expanded={activeMenu === "reasoning"}
                   aria-haspopup="menu"
                   aria-controls="chat-reasoning-menu"
                 >
                   <AnimatedActionIcon icon={ZapIcon} size={16} />
-                  <span>{variant ? `Thinking ${variant}` : "Thinking auto"}</span>
+                  <Reasoning.Variant variant={variant} className="composer-trigger-label" />
                   <AnimatedActionIcon icon={ChevronDownIcon} size={13} />
                 </button>
                 {activeMenu === "reasoning" && <>
@@ -3418,6 +3498,17 @@ export default function Chat({
           {attachError && <p className="composer-attach-error" role="status">{attachError}</p>}
           </form>
         </div>
+      )}
+      {!stuck && (
+        <button
+          type="button"
+          className="scroll-to-bottom"
+          data-slot="scroll-to-bottom"
+          aria-label="Scroll to bottom"
+          onClick={scrollToBottomClick}
+        >
+          ↓
+        </button>
       )}
     </main>
   );

@@ -89,6 +89,18 @@ export interface Thread {
    * can still show the aborted turn's history (GIT-CHAT-3).
    */
   replaceSessionOnNextTurn?: boolean;
+  /**
+   * Text snapshot of the conversation in the session killed by an abort. The
+   * chat shows it above the new session's messages and the first prompt on the
+   * fresh session carries it, so an abort no longer orphans the history.
+   */
+  handoff?: {
+    sessionId: string;
+    summary: string;
+    createdAt: string;
+    /** True once the summary has been injected into the fresh session. */
+    injected?: boolean;
+  };
   title: string;
   /** True while the title is still auto-derived, so a later turn may improve it. */
   titleIsAuto?: boolean;

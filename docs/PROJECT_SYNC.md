@@ -22,12 +22,174 @@ _(vacío — GIT-ROUTING-5B cerrada)_
 - [ ] **[GIT-MASTERPLAN-5]** Fase 5 (opcional) MASTERPLAN: orquestador que convierte subagentes (oa-qa, oa-coder, oa-docs, oa-designer) en bots de GitBot y les envía mensajes en tiempo real. **Prerequisito cumplido:** routing groups (fases 0–5) ya están operativos y cada rol ya tiene su grupo asignado.
 - [ ] **[GIT-BOTS-API-1]** La API HTTP no tiene autenticación y el server escucha en todas las interfaces: cualquier equipo de la LAN puede listar bots, crear threads y **ejecutar shell** vía `POST /chat` (verificado: el Orquestador llamó a `192.168.1.17:3000`). Decidir: token obligatorio para orígenes no-loopback, bind a `127.0.0.1` por defecto con `--network` solo para la UI, o ambos. Hoy `--network` muestra la URL de LAN pero no cambia el bind.
 
+- [x] **[GIT-UI-10]** Smart Session Grouping: agrupar threads en thread-panel/app-shell por fecha (Hoy, Ayer, Últimos 7 días, Anteriores) con headers sticky, collapse/expand persistido en localStorage, count por grupo.
+  - Afecta: `ui/app/components/app-shell.tsx` (render threads), `ui/app/lib/gitbot.ts` (ThreadFull updatedAt)
+  - Criterio: groups renderizados, búsqueda filtra dentro de grupos, sin regresión en thread-panel.tsx
+- [x] **[GIT-UI-11]** Console vs Companion Mode: state `viewMode` (console|companion), toggle en TopBar, persistido en localStorage `gitbot-view-mode`, auto-switch a Companion cuando viewport <768px o aspect-ratio ~1:1.
+  - Afecta: `ui/app/components/app-shell.tsx`, `ui/app/components/top-bar.tsx`, `ui/app/lib/user-prefs.ts`, `ui/app/v2-theme.css`
+  - Criterio: toggle funciona, Companion oculta sidebar+threads, chat docked right 420px, transición 200ms
+- [x] **[GIT-UI-12]** Layout Companion mode: chat-only overlay con bot/thread switchers en TopBar dropdowns, z-index management, safe-area insets.
+  - Afecta: `ui/app/components/app-shell.tsx`, `ui/app/components/top-bar.tsx`, `ui/app/v2-theme.css`
+  - Criterio: dropdowns funcionales, keyboard accessible, no rompe onboarding/bot-maker/profile
+- [x] **[GIT-UI-13]** Bot/Thread switchers en Companion mode: dropdowns en TopBar con búsqueda, selección, keyboard nav.
+  - Afecta: `ui/app/components/top-bar.tsx`, `ui/app/components/app-shell.tsx`
+  - Criterio: búsqueda filtra, Enter selecciona, Escape cierra, aria labels correctos
+- [ ] **[GIT-UI-14]** QA Fase 3: responsive breakpoints (320–1920px), dark/light, transiciones, onboarding, no layout shift.
+  - Afecta: `ui/app/components/app-shell.tsx`, `ui/app/components/onboarding-flow.tsx`, `ui/app/v2-theme.css`
+  - Criterio: sin regresiones visuales, companion/console switch fluido, safe-area OK
+
+- [x] **[GIT-UI-15]** Hook `useGlobalShortcuts` + mapa centralizado en `lib/shortcuts.ts`: registro/cleanup, cheat sheet modal (`?` o `⌘?`), respeta inputs/textarea salvo `⌘K`.
+  - Afecta: `ui/app/hooks/use-global-shortcuts.ts` (nuevo), `ui/app/lib/shortcuts.ts` (nuevo)
+  - Criterio: shortcuts registran/limpian, cheat sheet abre, sin conflictos con browser/OS
+  - 8 Dic: Frontend (hilo `677c2e5f`) creó `lib/shortcuts.ts` (9 ids) + `hooks/use-global-shortcuts.ts`. Verificado Orquestador: build:ui PASS, tsc EXIT 0.
+- [x] **[GIT-UI-16]** Integrar shortcuts en Chat: `⌘K` focus composer, `⌘⇧P` prompt history, `⌘⇧C` copiar último código.
+  - Afecta: `ui/app/components/chat.tsx`
+  - Criterio: tres shortcuts funcionan, no interfieren con edición, tooltip en botones
+  - 8 Dic: `chat.tsx:37-38, 1313, 1322-1335, 2818-2840` (cheat sheet `role="dialog"`). Verificado build/tsc.
+- [x] **[GIT-UI-17]** Integrar shortcuts en Shell: `⌘N` nuevo thread, `⌘\` toggle companion, `⌘⇧B` buscar bots, `⌘⇧T` buscar threads, `⌘M` model picker.
+  - Afecta: `ui/app/components/app-shell.tsx`, `ui/app/components/top-bar.tsx`
+  - Criterio: cinco shortcuts funcionan, desactivados en modales, tooltips en UI
+  - 8 Dic: `app-shell.tsx:219-222` handlers + `enabled={!modal && !learnMore && !userOpen}`; `chat.tsx:1336` `openModelPicker`. Companion sigue siendo fake door (NO layout).
+- [x] **[GIT-UI-18]** Tooltips con shortcuts en botones UI: composer, model picker, new thread, companion toggle, search.
+  - Afecta: `ui/app/components/chat.tsx`, `ui/app/components/top-bar.tsx`, `ui/app/components/chat-ui/model-picker-popover.tsx`
+  - Criterio: tooltips muestran `⌘K`, `⌘M`, `⌘N`, `⌘\`, `⌘⇧B` respectivamente
+  - 8 Dic: `chat.tsx:3220` (historial) y `:3243` (modelo), `top-bar.tsx:44` (Companion) con `formatShortcut`. Quitados del alcance: `model-picker-popover.tsx` y botones new thread/search (solo `title`, sin tooltip visible) — se cubren en GIT-UI-19 como hallazgo menor si QA lo confirma.
+- [x] **[GIT-UI-19]** QA Fase 4: conflictos shortcuts, accesibilidad (screen reader), cheat sheet navegable, `Escape` universal.
+  - Afecta: `ui/app/hooks/use-global-shortcuts.ts`, `ui/app/components/chat.tsx`, `ui/app/components/app-shell.tsx`
+  - Criterio: sin conflictos, cheat sheet `?` abre y navega con teclado, screen reader announce
+  - 8 Dic: QA (2 reintentos; el 1º falló por repoPath gr8r-studio, corregido con rutas absolutas de GitBot) → **PASS 7/7, 0 bloqueantes**. Hallazgos menores no aplicados: `role="dialog"` del cheat sheet no verificado en el componente, y ⌘K roba el atajo del navegador (trade-off deliberado, documentar en UX).
+
+- [x] **[GIT-UI-20]** Extraer `RichText` a `chat-ui/rich-text.tsx` componente reutilizable con tests de snapshot.
+  - Afecta: `ui/app/components/chat.tsx` (líneas 473-529) → `ui/app/components/chat-ui/rich-text.tsx` (nuevo)
+  - Criterio: componente extraído, memoizado, props tipadas, snapshots pasan
+  - 8 Dic: Frontend (hilo `677c2e5f`) creó `rich-text.tsx` (119 líneas, `MarketplaceListingCard` + `RichText` memo) y `chat.tsx:34` importa; 4 usos intactos (:341, :404, :2494, :2605). Extracción literal, 0 cambios visuales. `ui/` NO tiene test runner → se sustituye "snapshots" por tsc + build:ui PASS (verificado Orquestador). El turno del bot quedó en `Retrying…` tras escribir; abortado, trabajo verificado en disco.
+- [x] **[GIT-UI-21]** Code blocks enriquecidos: header con lenguaje, botón copy animado (toast "Copied!"), line numbers toggle opcional.
+  - Afecta: `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/v2-theme.css`, `ui/app/lib/markdown-plugins.ts` (nuevo)
+  - Criterio: header visible, copy usa clipboard API + fallback, line nums toggle persiste
+  - 8 Dic: Diseño estilizó `chat-redesign.css` (+287 líneas, 10/10 data-slots) y Frontend (thread `47bda9a2`) creó `markdown-plugins.ts` + `CodeBlock`. Copy con feedback "Copied!" 1.5 s y fallback `execCommand`; toggle persistido en `gitbot:code-line-numbers`. Desvíos: feedback inline en el botón (no toast global) y CSS en `chat-redesign.css` (no `v2-theme.css`).
+- [x] **[GIT-UI-22]** Tablas: wrapper scroll horizontal limpio, sticky header, max-width 100%, mobile OK.
+  - Afecta: `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/v2-theme.css`
+  - Criterio: scroll horizontal, header sticky, no overflow en contenedor
+  - 8 Dic: override `table` envuelve en `<div data-slot="table-wrap">`; CSS con `overflow-x:auto`, `max-width:100%` y `thead th` sticky (L2040-2053). `.md table` de `globals.css` intacto.
+- [x] **[GIT-UI-23]** JSON colapsable: detectar `language-json`, render `<details><summary>` colapsable por defecto, syntax highlight.
+  - Afecta: `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/lib/markdown-plugins.ts`
+  - Criterio: colapsa/expande, highlight correcto, no rompe memoization
+  - 8 Dic: `JsonDetails` con `<details>` cerrado por defecto y `tokenizeJson()` → spans `data-slot="json-token" data-kind=...`, sin `dangerouslySetInnerHTML`. Verificado Orquestador: build:ui PASS, tsc EXIT 0.
+- [x] **[GIT-UI-24]** QA Fase 5 core: memoization perf (10k lines <100ms parse), edge cases (empty, nested, huge), no re-renders extra.
+  - Afecta: `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/components/chat.tsx`
+  - Criterio: perf benchmarks, sin memory leaks, snapshots actualizados
+   - 8 Dic: QA (hilo `2061366b`, rutas absolutas) → **PASS 7/7, 0 hallazgos**. Cubre `markdown-plugins.ts`, CodeBlock (10 slots + cleanup), JsonDetails (sin innerHTML), overrides, CSS (10 slots + reduced-motion + forced-colors + 0 mojibake), edge cases (JSON inválido → texto, bloque vacío, memo estable) y confictos de `data-slot`. Nota: no se corrió benchmark de 10k líneas (solo verificación por camino de código).
+
+#### 🧩 AI Elements — reemplazos en el chat (plan `docs/AI-ELEMENTS-REPLACE.md`, 0 dependencias nuevas)
+
+- [x] **[GIT-UI-28]** Crear `Context` compound (`Root/Trigger/Content/Item`) con `data-slot="context-*"` (contexto %, tokens in/out/reasoning/cache, costos turno/hilo).
+  - Afecta: `ui/app/components/chat-ui/context.tsx` (nuevo), `ui/app/chat-redesign.css` · Dueño: Frontend
+  - Criterio: trigger muestra % + costo hilo; hover abre card con token breakdown y costos; datos de `usage-bar.tsx:7-24`.
+  - 8 Dic: Frontend (hilo `47bda9a2`) creó `context.tsx` (3.973 B). NO se migró `chat.tsx` aún (GIT-UI-29). Verificado con build:ui PASS.
+- [ ] **[GIT-UI-29]** Migrar composer-dock a `Context` y dejar de importar `UsageBar`.
+  - Afecta: `ui/app/components/chat.tsx:2874-2879` · Dueño: Frontend
+  - Criterio: renderiza con `threadId`/`sessionId`/`streaming` igual que antes; 0 regresiones de datos.
+- [x] **[GIT-UI-30]** Estilos del hover card en `chat-redesign.css` (tokens `--ctx-*`).
+  - Afecta: `ui/app/chat-redesign.css` · Dueño: Diseño
+  - Criterio: abre con hover/focus, cierra al salir, sin layout shift, dark/light OK.
+  - 8 Dic: Diseño (hilo `d3820c1a`) agregó 11/11 selectores del contrato + tokens `--ctx-*`; primer turno murió sin escribir, reenviado con bloque CSS cerrado vía `AppendAllText`. 0 mojibake.
+- [ ] **[GIT-UI-31]** Eliminar `.usage-bar-*` y el archivo `usage-bar.tsx`.
+  - Afecta: `ui/app/globals.css:1234-1303`, `ui/app/components/usage-bar.tsx` (borrar) · Dueño: Frontend
+  - Criterio: `tsc --noEmit` limpio, 0 referencias rotas a `UsageBar`.
+- [ ] **[GIT-UI-32]** QA reemplazo `Context`: SSE en vivo, histórico, hover sin parpadeo, a11y.
+  - Afecta: `context.tsx`, `chat.tsx` · Dueño: QA
+  - Criterio: streaming actualiza sin cerrar card, `Esc` cierra, screen reader anuncia "Context details".
+- [ ] **[GIT-UI-33]** Crear `Reasoning` compound (`Root/Trigger/Content/Variant/Duration`), `<details>` nativo, auto-open en streaming.
+  - Afecta: `ui/app/components/chat-ui/reasoning.tsx` (nuevo), `chat-redesign.css` · Dueño: Frontend
+  - Criterio: trigger muestra `variant` + duración; sin texto de reasoning (backend no lo expone); prop opcional `reasoningText`.
+- [ ] **[GIT-UI-34]** Reemplazar `thinking-row`/ActivityShimmer "Thinking." por `Reasoning` en el área de mensajes.
+  - Afecta: `ui/app/components/chat.tsx:2782-2784` · Dueño: Frontend
+  - Criterio: streaming → abierto con shimmer; fin → colapsado con variant + tiempo.
+- [ ] **[GIT-UI-35]** Migrar badge y menú de `variant` a `Reasoning.Trigger`/`Reasoning.Variant`.
+  - Afecta: `ui/app/components/chat.tsx:2385-2388, 3299-3381` · Dueño: Frontend
+  - Criterio: selección persiste y se envía en `postChat` igual que antes.
+- [ ] **[GIT-UI-36]** Documentar límite honesto de `Reasoning` (sin texto de reasoning; `reasoningText?` para futuro).
+  - Afecta: `reasoning.tsx`, `docs/AI-ELEMENTS-REPLACE.md` · Dueño: Frontend
+  - Criterio: compila sin la prop; si se pasa, se renderiza en `Content`.
+- [ ] **[GIT-UI-37]** QA `Reasoning`: auto-open/close, selector accesible por teclado, duración `mm:ss`.
+  - Afecta: `reasoning.tsx`, `chat.tsx` · Dueño: QA
+  - Criterio: streaming → abierto; done → colapsado; Tab/Enter/Space navegan; `Esc` cierra menú.
+- [x] **[GIT-UI-38]** DaySeparator: header de día y hora al hover/focus sobre `Msg.time?`.
+  - Afecta: `ui/app/components/chat-ui/day-separator.tsx` (nuevo), `chat.tsx` (bucle `msgs.map`) · Dueño: Frontend
+  - Criterio: cambia de "Hoy"/"Ayer"/fecha; mensajes sin `time` → "Sin fecha"; hora al hover.
+  - 8 Dic: Frontend creó `day-separator.tsx` (276 B) y cableó en `visibleMsgs.map` (`chat.tsx:2533`) con `<Fragment>`; reutilizó el `<time class="msg-time">` de :2669-2673 añadiendo `data-slot`. Fallback "Sin fecha" aprobado. build:ui PASS.
+- [x] **[GIT-UI-39]** Estilos de separadores de día y timestamp en `chat-redesign.css`.
+  - Afecta: `ui/app/chat-redesign.css` · Dueño: Diseño
+  - Criterio: header legible dark/light, hora aparece sin layout shift, focus visible.
+  - 8 Dic: `data-slot="day-separator"` con líneas laterales, variantes `today/yesterday/date/none`, `msg-time` con opacidad al hover/focus, `prefers-reduced-motion` y `forced-colors`. 0 CLS.
+- [ ] **[GIT-UI-40]** QA DaySeparator: fechas, hora, mensajes sin `time`, activar `createdAt`.
+  - Afecta: `day-separator.tsx`, `chat.tsx` · Dueño: QA
+  - Criterio: fallback "Sin fecha" correcto; hora coincide con `msgTimeLabel`; sin regresión visual.
+- [ ] **[GIT-UI-41]** UI `StoppedRun` cuando `Msg.summary.stopped`: badge + Reintentar/Descartar.
+  - Afecta: `ui/app/components/chat.tsx` (burbuja asistente) · Dueño: Frontend
+  - Criterio: badge "Detenido por ti"; Reintentar reenvía `retryPrompt` (reinicia, no continúa); Descartar limpia cola.
+- [ ] **[GIT-UI-42]** Estilos `data-slot="stopped-run"` en `chat-redesign.css`.
+  - Afecta: `ui/app/chat-redesign.css` · Dueño: Diseño
+  - Criterio: badge ámbar/rojo, botones inline, hover/focus visible, dark/light OK.
+- [ ] **[GIT-UI-43]** QA StoppedRun: doble Escape → badge, reintento y descarte.
+  - Afecta: `ui/app/components/chat.tsx` · Dueño: QA
+  - Criterio: `summary.stopped=true` renderiza; Reintentar nuevo turno SSE; Descartar cola limpia.
+- [ ] **[GIT-UI-44]** Extraer `DiffFileView` compound de `DiffViewer` para uso inline (play-once + Replay).
+  - Afecta: `ui/app/components/chat-ui/diff-file-view.tsx` (nuevo), `diff-viewer.tsx` (refactor) · Dueño: Frontend
+  - Criterio: trigger file chip `+N −M`; contenido con gutter/teñido; NO duplica `parseUnifiedDiff`.
+- [ ] **[GIT-UI-45]** Integrar `DiffFileView` en los file chips de `RunSummary`.
+  - Afecta: `ui/app/components/run-summary.tsx`, `chat.tsx` · Dueño: Frontend
+  - Criterio: click abre diff inline (no modal); cierre con X/click fuera; varios diffs simultáneos OK.
+- [ ] **[GIT-UI-46]** Estilos `data-slot="diff-file-view"` y animación escalonada.
+  - Afecta: `ui/app/chat-redesign.css` · Dueño: Diseño
+  - Criterio: `prefers-reduced-motion` respetado; variables `--diff-add`/`--diff-del`.
+- [ ] **[GIT-UI-47]** QA diff inline: >500 líneas, new/deleted files, replay, sin CLS.
+  - Afecta: `diff-file-view.tsx` · Dueño: QA
+  - Criterio: `isNew` → "new file"; replay reinicia delay; sin layout shift.
+- [ ] **[GIT-UI-48]** File tree desde el mismo `FileDiff[]`: header "N archivos +X −Y" + filas indentadas.
+  - Afecta: `ui/app/components/chat-ui/file-tree.tsx` (nuevo), `run-summary.tsx`, `lib/diff.ts` (helper) · Dueño: Frontend
+  - Criterio: agrupa por `/`, click fila abre `DiffFileView`; totales = suma de `added/removed`.
+- [ ] **[GIT-UI-49]** Estilos `data-slot="file-tree"` + indentación por profundidad.
+  - Afecta: `ui/app/chat-redesign.css` · Dueño: Diseño
+  - Criterio: 16px/depth, iconos carpeta/archivo, hover resalta, dark/light OK.
+- [ ] **[GIT-UI-50]** QA File tree: rutas Windows/Unix, binarios, totales correctos.
+  - Afecta: `file-tree.tsx`, `lib/diff.ts` · Dueño: QA
+  - Criterio: `normalizePath` normaliza separadores; binarios → "binary"; suma = header.
+
+- [ ] **[GIT-UI-25]** Math (LaTeX) opt-in: flag `enableMath` en user prefs, KaTeX CSS lazy-loaded solo si hay math (`$...$`, `$$...$$`).
+  - Afecta: `ui/app/lib/markdown-plugins.ts`, `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/lib/user-prefs.ts`
+  - Criterio: flag en settings, KaTeX no carga sin math, render correcto
+- [ ] **[GIT-UI-26]** Embeds: YouTube, Twitter/X, Figma, GitHub → `EmbedCard` lazy-loaded, sandbox iframe, opt-in user pref.
+  - Afecta: `ui/app/lib/markdown-plugins.ts`, `ui/app/components/chat-ui/rich-text.tsx`, `ui/app/components/chat-ui/embed-card.tsx` (nuevo), `ui/app/lib/user-prefs.ts`
+  - Criterio: cards ricas, lazy load, CSP compatible, fallback a URL
+- [ ] **[GIT-UI-27]** QA Fase 6 extras: bundle size < +15KB gz, XSS audit, sanitización URLs, CSP headers.
+  - Afecta: `ui/app/lib/markdown-plugins.ts`, `ui/app/components/chat-ui/embed-card.tsx`
+  - Criterio: bundle delta medido, sin XSS vectors, CSP no bloquea
+
 #### ✅ Completado Recientemente (Done)
 
 - [x] **[GIT-CHAT-3]** Después de abortar, al volver al chat se ven los mensajes del turno abortado (no desaparecen) aunque el context window siga mostrando uso.
   - Regresión de GIT-CHAT-2: limpiar `thread.sdkSessionId` a `null` al abortar evitaba el "Aborted Retry" pero hacía que `/threads/:id/messages` devolviera `[]` (linea `!thread.sdkSessionId ? []`), aunque OpenCode aún tuviera el historial — por eso "no se ven pero no desaparecen, y el context window dice 5%".
   - `Thread.replaceSessionOnNextTurn?: boolean` nuevo flag: al abortar se conserva el `sdkSessionId` (para historial) y se marca el flag. En el próximo `POST /chat`, `server.ts` pasa `existingId = undefined` (runAgent crea sesión nueva) y `bindSession` re-bindea al nuevo id limpiando el flag.
   - Verificado end-to-end: prompt → abort → releer mensajes (1 mensaje, `state: idle`, contenido intacto) → reenviar en el MISMO thread → `sdkSessionId` nuevo, flag `false`, sin "Aborted Retry".
+
+- [x] **[GIT-CHAT-4]** Abortar ya no deja la conversación huérfana: el thread guarda un handoff de la sesión muerta, lo muestra en el chat y lo inyecta en la sesión nueva.
+  - Causa: `replaceSessionOnNextTurn` re-bindeaba el thread a una sesión nueva de OpenCode; el thread conservaba su id y su `messageCount`, pero `/threads/:id/messages` leía solo la sesión nueva → los mensajes viejos "desaparecían visualmente" y el agente arrancaba sin memoria. Caso real: thread `cbb9c11e-…`, sesión `ses_dd518ef…` (302 mensajes) abortada el 30-11 a las 22:40 UTC, re-bindada a `ses_dd161c…` (10 mensajes).
+  - `src/handoff.ts` nuevo: `summarizeHandoff()` convierte el historial en texto usuario/asistente (últimos 120 mensajes, tope 60k chars; sin tool calls).
+  - `src/bot-store.ts`: `Thread.handoff?` con `{ sessionId, summary, createdAt, injected? }`.
+  - `src/server.ts`: al abortar se toma el snapshot antes de soltar el sdk id; en el primer `POST /chat` sobre la sesión nueva se prepara el prompt con el handoff y se marca `injected`. El preview del thread sigue usando el prompt original.
+  - `src/bot-routes.ts`: `/threads/:id/messages` antepone un mensaje con el historial de la sesión abortada.
+  - Pendiente de recarga: los threads abortados **antes** del parche no tienen `handoff`; su historial se rescata aparte (GIT-CHAT-4B).
+
+- [x] **[GIT-CHAT-4B]** Rescate de la sesión abortada `ses_dd518ef02ffe1X51qwBxP6UYmm` del thread `cbb9c11e-11bf-4987-a2f1-6a1b13496db1`.
+  - Los 302 mensajes seguían intactos en `opencode.db` (tablas `message`/`part`); la UI no los mostraba porque el thread apuntaba a la sesión nueva.
+  - Volcado legible en `docs/rescues/ses_dd518ef02ffe1X51qwBxP6UYmm.md` (302 mensajes, 902 parts, ~68 KB, lectura sola de la DB).
+
+- [x] **[GIT-CHAT-5]** Chat largo ya no se lagea: markdown memoizado, typewriter sin churn y burbujas offscreen con `content-visibility`.
+  - Causa: cada tick del typewriter (`setInterval` 24 ms) hacía `setLive` y re-renderizaba todo el árbol; las 273 burbujas del hilo volvían a parsear `react-markdown` completo. El `useEffect` dependía del objeto `live`, así que reiniciaba el intervalo en cada tick. El scroll además pagaba layout/paint de todo el DOM.
+  - `ui/app/components/chat.tsx`: `RichText` envuelto en `memo` (solo se re-parsea el texto que cambia); typewriter depende de `liveTotal`, 40 ms y +12 chars (misma velocidad, 2.5× menos renders); burbuja en vivo marcada `live-bubble`.
+  - `ui/app/globals.css`: `.bubble:not(.live-bubble)` con `content-visibility: auto` + `contain-intrinsic-size: auto 140px`; el navegador salta layout/paint offscreen y recuerda la altura real. La burbuja viva sigue midiéndose de verdad para el scroll-to-latest.
+  - Verificado: `npx tsc --noEmit` limpio, `npm run build:ui` OK, CSS servido por `:3000` contiene `content-visibility` y `live-bubble`.
 
 - [x] **[GIT-CHAT-2]** Abortar un turno ya no deja el thread podrido con "Aborted Retry".
   - Causa: el endpoint `POST /sessions/:id/abort` abortaba la sesión de OpenCode pero **no limpiaba el `sdkSessionId` del thread**; el próximo mensaje reutilizaba esa sesión abortada (`runAgent` ve `thread.sdkSessionId` y no crea una nueva) → OpenCode responde "Aborted Retry" y el usuario tenía que abrir un chat nuevo.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BotForm from "./bot-form";
 import { CreateBotWithAgentModal, ImportModal } from "./share-modals";
 import { useToast } from "./toast";
@@ -8,6 +8,11 @@ import { LogoMark } from "./logo";
 import Link from "./page-link";
 import { createBot } from "../lib/api";
 import { setAvatarPref } from "../lib/avatar-prefs";
+import {
+  hasAnsweredCompanionSurvey,
+  recordCompanionSurvey,
+  type CompanionAnswer,
+} from "../lib/companion-experiment";
 
 const SLIDES = [
   {
@@ -40,8 +45,20 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
   const [importing, setImporting] = useState(false);
   const [agentCreating, setAgentCreating] = useState(false);
   const [slide, setSlide] = useState(0);
+  const [companionAnswered, setCompanionAnswered] = useState(false);
+  const [companionThanks, setCompanionThanks] = useState(false);
   const { toast, view: toastView } = useToast();
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCompanionAnswered(hasAnsweredCompanionSurvey());
+  }, []);
+
+  function answerCompanion(answer: CompanionAnswer) {
+    recordCompanionSurvey(answer);
+    setCompanionAnswered(true);
+    setCompanionThanks(true);
+  }
 
   function goStudio() {
     bodyRef.current?.scrollTo({ top: 0 });
@@ -105,6 +122,38 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                 />
               ))}
             </div>
+            {!companionAnswered ? (
+              <section
+                aria-labelledby="companion-survey-question"
+                style={{
+                  display: "grid",
+                  gap: 12,
+                  marginBlock: 20,
+                  padding: 16,
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--surface)",
+                }}
+              >
+                <p id="companion-survey-question">
+                  Would you use a compact docked chat view for quick 1:1 threads?
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {(["yes", "no", "maybe"] as const).map((answer) => (
+                    <button
+                      key={answer}
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => answerCompanion(answer)}
+                    >
+                      {answer[0].toUpperCase() + answer.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : companionThanks ? (
+              <p role="status">Thanks for sharing your feedback.</p>
+            ) : null}
             <div className="onboarding-acts">
               <button
                 type="button"

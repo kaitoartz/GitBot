@@ -286,6 +286,9 @@ pre {
   height: 100%;
   min-height: 0;
   overflow-y: auto;
+  /* Vertical-only scroll: content must never create a horizontal
+     scrollbar in the panels (e.g. while the sidebar is dragged). */
+  overflow-x: hidden;
   overscroll-behavior-y: contain;
 }
 
@@ -743,6 +746,14 @@ pre {
   padding: var(--space-3) var(--space-4);
   border-radius: 20px;
   font-size: var(--text-md);
+}
+
+/* Long threads: let the browser skip layout/paint for bubbles far offscreen.
+   The live bubble keeps full rendering so the typewriter and scroll-to-latest
+   still measure real heights. `auto` remembers each bubble's last real size. */
+.bubble:not(.live-bubble) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
 }
 
 .bubble.user {
@@ -1219,82 +1230,16 @@ pre {
   font-size: var(--text-sm);
 }
 
-/* Usage bar — telemetría sobre el composer */
-.usage-bar {
-  padding: 0 var(--space-6);
-  margin-bottom: var(--space-2);
-}
-
-.usage-bar-compact {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.usage-bar-context {
-  font-weight: 500;
-}
-
-.usage-bar-turn,
-.usage-bar-session {
-  white-space: nowrap;
-}
-
-.usage-bar-tokens {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.usage-bar-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  color: var(--muted);
-  cursor: pointer;
-  transition: var(--transition-control);
-}
-
-.usage-bar-toggle:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.usage-bar-expanded {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-}
-
-.usage-bar-row {
-  display: flex;
-  justify-content: space-between;
-  padding: var(--space-1) 0;
-  color: var(--text);
-}
-
-.usage-bar-label {
-  color: var(--muted);
-}
-
 .composer {
   display: grid;
   gap: 0;
   padding: var(--space-3) var(--space-6) var(--space-5);
+}
+
+/* Container queries: the dock's inline size drives the narrow-composer
+   layout (chat column ~450–600px in 1:1 windows). */
+.composer-dock {
+  container-type: inline-size;
 }
 
 .composer-pill {
@@ -1309,6 +1254,7 @@ pre {
   border-radius: 28px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
   transition: border-color 120ms ease, box-shadow 120ms ease;
+  container-type: inline-size;
 }
 
 .composer-pill.is-dragover {
@@ -1340,9 +1286,13 @@ pre {
 .composer-controls {
   display: flex;
   align-items: center;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
   min-width: 0;
   justify-self: start;
+}
+.composer-controls > * {
+  flex-shrink: 0;
 }
 .composer-permissions { position: relative; justify-self: start; min-width: 0; }
 .composer-reasoning { position: relative; min-width: 0; }
@@ -1401,6 +1351,15 @@ pre {
 .composer-permission-trigger.is-active { background: var(--surface-2); color: var(--text); }
 .composer-permission-trigger:focus-visible,
 .composer-permission-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Trigger labels never wrap: they stay one line, the control wraps
+   instead (or collapses to icon-only in the container query below). */
+.composer-trigger-label { white-space: nowrap; }
+/* Narrow composer (< 560px container): the secondary triggers
+   (Auto-approve all, Thinking auto) collapse to icon + chevron;
+   the label is available via the title tooltip. */
+@container (max-width: 560px) {
+  .composer-trigger-label { display: none; }
+}
 .composer-permission-menu {
   position: absolute;
   left: 0;
@@ -1440,6 +1399,8 @@ pre {
 
 .send-btn {
   flex: none;
+  flex-shrink: 0;
+  margin-left: auto;
   display: grid;
   place-items: center;
   width: 36px;
@@ -1463,8 +1424,12 @@ pre {
 .composer-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
   justify-self: end;
+}
+.composer-actions > * {
+  flex-shrink: 0;
 }
 
 .composer-attach-btn {
@@ -5658,3 +5623,6 @@ button.file-chip:hover {
 }
 
 .skill-footer .field-warn { flex: 1 1 240px; }
+
+/* Chat redesign (assistant-ui / Create UI inspired) — scoped to .gb- */
+@import "./chat-redesign.css";

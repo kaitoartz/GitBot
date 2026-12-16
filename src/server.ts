@@ -29,6 +29,7 @@ import {
 } from "./server-common";
 import { initAgent as initClaudeCode, runAgent as runClaudeCode, listSessions as listClaudeSessions, loadTranscript } from "./start-claude-code";
 import { initAgent as initOpencode, stopAgent as stopOpencode, runAgent as runOpencode, listSessions as listOpencodeSessions, getSessionHistory, abortSession as opencodeAbort, forgetAbortedSession, respondPermission as opencodePermission, reconcileTurnStatus, getOpencodeClientForDir } from "./start-opencode";
+import { summarizeHandoff } from "./handoff";
 import { initAgent as initCodex, runAgent as runCodex, listSessions as listCodexSessions, loadTranscript as loadCodexTranscript } from "./start-codex";
 import { handleBotRoutes } from "./bot-routes";
 import { handleMarketplaceRoutes } from "./marketplace-proxy";
@@ -237,7 +238,24 @@ export async function handleRequest(
         // history when reopened — clearing it made the messages vanish even
         // though OpenCode still had them (GIT-CHAT-3). A flag marks the id as
         // dead for the *next* turn only.
-        if (store.threadId) updateThread(store.threadId, { replaceSessionOnNextTurn: true });
+        if (store.threadId) {
+          // Snapshot the dead session while it is still reachable. Once the
+          // thread re-binds to the fresh session the old id is orphaned, and
+          // GitBot has no other handle on that conversation (GIT-CHAT-4).
+          let handoff: { sessionId: string; summary: string; createdAt: string } | undefined;
+          try {
+            const summary = summarizeHandoff(await getSessionHistory(abortedSdkId, store.repoPath));
+            if (summary) {
+              handoff = { sessionId: abortedSdkId, summary, createdAt: new Date().toISOString() };
+            }
+          } catch (err: any) {
+            console.warn("[abort] handoff snapshot failed:", err?.message);
+          }
+          updateThread(store.threadId, {
+            replaceSessionOnNextTurn: true,
+            ...(handoff ? { handoff } : {}),
+          });
+        }
         store.sdkSessionId = "";
         forgetAbortedSession(abortedSdkId);
         store.status = "done";
@@ -297,6 +315,7 @@ export async function handleRequest(
       if (body === null) return;
       let { repoPath, agent, sessionId: existingId, model, permissionMode, variant } = body;
       const { prompt, attachments, threadId } = body;
+      let effectivePrompt = prompt;
       let { mode } = body;
       // attachments: Array<{ url: string }> | undefined
 
@@ -325,6 +344,15 @@ export async function handleRequest(
         // with the new session; the old id stays meanwhile so reopening the
         // chat still shows the aborted turn's history (GIT-CHAT-3).
         existingId = thread.replaceSessionOnNextTurn ? undefined : thread.sdkSessionId ?? undefined;
+        if (thread.replaceSessionOnNextTurn && thread.handoff?.summary && !thread.handoff.injected) {
+          effectivePrompt = [
+            "CONTEXTO DE LA SESIÓN ANTERIOR (abortada por el usuario; el thread sigue siendo el mismo):",
+            thread.handoff.summary,
+            "---",
+            prompt ?? "",
+          ].join("\n\n");
+          updateThread(threadId, { handoff: { ...thread.handoff, injected: true } });
+        }
         model = model ?? bot.model;
         // Bot presets speak their own vocabulary ("auto-approve", "plan"); the
         // session speaks PermissionMode. Translate, or nothing auto-approves.
@@ -421,8 +449,8 @@ export async function handleRequest(
       // ride on the store. Claude Code / Codex keep their legacy `{ url }`
       // shape so nothing changes for them.
       const userPrompt = agent === "opencode"
-        ? (prompt ?? "")
-        : [prompt, mentionText(pendingAttachments)].filter(Boolean).join("\n\n");
+        ? (effectivePrompt ?? "")
+        : [effectivePrompt, mentionText(pendingAttachments)].filter(Boolean).join("\n\n");
       const storedAttachments = agent === "opencode"
         ? attachmentMeta
         : await Promise.all(
