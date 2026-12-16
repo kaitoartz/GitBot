@@ -204,6 +204,52 @@ The folder where you run `gitbot start` becomes the workspace shown first in the
 
 <br><br><br>
 
+## Collaborator setup (from source)
+
+### 1. Clone and build (`feat/panel`)
+
+```bash
+git clone https://github.com/kaitoartz/GitBot.git
+cd GitBot
+git checkout feat/panel
+git pull origin feat/panel
+npm install
+npm run build
+npm link
+```
+
+### 2. OpenCode v1 (for GitBot) alongside OpenCode v2 (for CLI)
+
+GitBot speaks the OpenCode **v1** HTTP API (`1.x`). If you already use OpenCode **v2** as your main `opencode` CLI, keep it untouched and point GitBot to a separate `1.x` binary via `GITBOT_OPENCODE_BIN`:
+
+```powershell
+# Install OpenCode 1.x in a separate folder
+mkdir $HOME\opencode-v1
+cd $HOME\opencode-v1
+npm init -y
+npm install opencode-ai@1.19.3
+
+# Find the 1.x binary and set GITBOT_OPENCODE_BIN (Windows PowerShell)
+$bin = (Get-ChildItem "$HOME\opencode-v1\node_modules" -Recurse -Filter "opencode.exe" | Select-Object -First 1).FullName
+[Environment]::SetEnvironmentVariable("GITBOT_OPENCODE_BIN", $bin, "User")
+```
+
+Open a **new terminal** and verify:
+
+```powershell
+echo $env:GITBOT_OPENCODE_BIN
+& $env:GITBOT_OPENCODE_BIN --version   # should print 1.x
+```
+
+### 3. Local config (Magpie, Skills, MCPs) and `--bootstrap`
+
+- **Magpie**: Sign in / configure credentials locally in `~/.config/magpie/` (never commit keys to Git).
+- **Skills**: Place your skills in `~/.gemini/config/skills/` (or `~/.config/opencode/skills/`).
+- **MCPs**: Configure your MCP servers in your local agent config or workspace `.mcp.json`.
+- **First run in a project**: Run `gitbot start --bootstrap` to seed the team bots, routing groups, and `team-bootstrap.md` (which instructs bots to use their assigned skills, MCPs, and workspace tools).
+
+<br><br><br>
+
 ## Need help?
 
 | If you see... | Try this |
