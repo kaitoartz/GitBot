@@ -26,6 +26,7 @@ import {
   type Bot,
 } from "./bot-store";
 import { existsSync, statSync } from "fs";
+import { bootstrap } from "./bootstrap";
 import { loadTranscript } from "./start-claude-code";
 import { loadTranscript as loadCodexTranscript } from "./start-codex";
 import {
@@ -916,6 +917,16 @@ export async function handleBotRoutes(
       jsonOk(res, { deleted: true });
       return true;
     }
+  }
+
+  if (path === "/bootstrap" && method === "POST") {
+    try {
+      await bootstrap(workspaceCwd);
+      jsonOk(res, { ok: true, bots: listBots() });
+    } catch (err: any) {
+      jsonError(res, 500, err?.message ?? "Bootstrap failed");
+    }
+    return true;
   }
 
   return false;

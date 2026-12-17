@@ -2,6 +2,45 @@
 // and the API from one origin, so requests stay relative to the current host.
 const BASE = "";
 
+export type AuthMe = {
+  cloudMode: boolean;
+  authenticated: boolean;
+  user?: { login: string; id: number; avatarUrl?: string };
+};
+
+export type GithubRepo = {
+  fullName: string;
+  name: string;
+  owner: string;
+  private: boolean;
+  defaultBranch: string;
+  updatedAt: string;
+  cloned: boolean;
+  localPath?: string;
+};
+
+export function getAuthMe() {
+  return req<AuthMe>("/auth/me");
+}
+
+export function logoutAuth() {
+  return req<{ ok: boolean }>("/auth/logout", { method: "POST" });
+}
+
+export function getGithubRepos(q?: string) {
+  const query = new URLSearchParams();
+  if (q) query.set("q", q);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return req<{ repos: GithubRepo[] }>(`/github/repos${suffix}`);
+}
+
+export function openGithubRepo(fullName: string) {
+  return req<{ path: string; name: string; fullName: string; action: "cloned" | "pulled" }>(
+    "/github/repos/open",
+    { method: "POST", body: JSON.stringify({ fullName }) },
+  );
+}
+
 export type SessionPermissionMode = "ask-permissions" | "allow-all-edits" | "yolo";
 
 export class ApiError extends Error {

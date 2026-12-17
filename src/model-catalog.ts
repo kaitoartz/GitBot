@@ -188,7 +188,7 @@ export async function getProviderCatalog(providerID: string): Promise<CatalogRes
 
 /** Free-tier marker, shared by the `onlyFree` filter and the profile breakdown. */
 export function isFreeModelID(id: string): boolean {
-  return /(^|\/)free|:free$|\/free\b/i.test(id);
+  return /(^|\/)free(?:$|\/)|:free$|-free$/i.test(id);
 }
 
 /**

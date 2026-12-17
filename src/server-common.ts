@@ -25,6 +25,7 @@ export interface IRequest {
 export interface IResponse {
   headersSent: boolean;
   writableEnded: boolean;
+  destroyed?: boolean;
   writeHead(statusCode: number, headers?: Record<string, string>): void;
   write(chunk: string): void;
   end(chunk?: string): void;
@@ -619,6 +620,24 @@ export function writeSseEvent(
 ): void {
   if (res.writableEnded) return;
   res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+}
+
+/**
+ * SSE comment every 25 s. Cloudflare Tunnel closes an origin-silent stream at
+ * 125 s (Error 524); the comment keeps it alive and clients ignore it.
+ * Returns the stop function: call it on turn end and on client close.
+ */
+export function startSseHeartbeat(
+  res: IResponse,
+  ms: number = Number(process.env.GITBOT_SSE_HEARTBEAT_MS ?? 25_000)
+): () => void {
+  if (!Number.isFinite(ms) || ms <= 0) return () => {};
+  const timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(": ping\n\n");
+  }, ms);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 // --- Route helpers ---

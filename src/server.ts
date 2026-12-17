@@ -13,6 +13,7 @@ import {
   scheduleCleanup,
   sseHeaders,
   writeSseEvent,
+  startSseHeartbeat,
   parseQuery,
   parsePathParam,
   jsonOk,
@@ -50,6 +51,7 @@ import { getModelInfo, initContextLimits } from "./usage";
 import { uiFileFor } from "./static-ui";
 import { refreshAllDynamicGroups } from "./routing";
 import { resolveSkills } from "./skills";
+import { enforceCloudAuth, handleCloudRoutes } from "./cloud-auth";
 
 function checkAuth(req: IRequest, res: IResponse, query: Record<string, string>): boolean {
   const origin = new URL(req.url ?? "http://localhost", "http://localhost").hostname;
@@ -74,6 +76,8 @@ export async function handleRequest(
   const path = url.split("?")[0];
   const query = parseQuery(url);
 
+  // Cloud mode has its own gate; local mode keeps the legacy token check.
+  if (!enforceCloudAuth(req, res)) return;
   if (!checkAuth(req, res, query)) return;
 
   // CORS preflight
@@ -91,6 +95,9 @@ export async function handleRequest(
   if (method === "GET" && (path === "/" || path === "")) return;
 
   try {
+    // Cloud auth + GitHub repo selector (no-op unless cloud mode is on)
+    if (await handleCloudRoutes(req, res, workspaceCwd)) return;
+
     // Marketplace: proxied to the gitbot-api service
     if (await handleMarketplaceRoutes(req, res)) return;
 
@@ -558,18 +565,22 @@ export async function handleRequest(
         return;
       }
 
+      const stopHeartbeat = startSseHeartbeat(res);
+      const cleanup = () => {
+        stopHeartbeat();
+        store.emitter.off("event", listener);
+      };
       const listener = (event: any) => {
         writeSseEvent(res, event);
         if (event.type === "done" || event.type === "error" || event.type === "aborted") {
+          cleanup();
           res.end();
         }
       };
 
       store.emitter.on("event", listener);
 
-      req.on("close", () => {
-        store.emitter.off("event", listener);
-      });
+      req.on("close", cleanup);
 
       return;
     }
@@ -585,8 +596,10 @@ export async function handleRequest(
 
       sendDump(buildPermissionsDump(), buildSessionsDump());
 
+      const stopHeartbeat = startSseHeartbeat(res);
       permissionsEmitter.on("update", sendDump);
       req.on("close", () => {
+        stopHeartbeat();
         permissionsEmitter.off("update", sendDump);
       });
 

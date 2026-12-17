@@ -44,6 +44,7 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
   const [studio, setStudio] = useState(false);
   const [importing, setImporting] = useState(false);
   const [agentCreating, setAgentCreating] = useState(false);
+  const [bootstrapping, setBootstrapping] = useState(false);
   const [slide, setSlide] = useState(0);
   const [companionAnswered, setCompanionAnswered] = useState(false);
   const [companionThanks, setCompanionThanks] = useState(false);
@@ -171,8 +172,48 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                   type="button"
                   className="btn-secondary"
                   onClick={() => setImporting(true)}
+                  disabled={bootstrapping}
                 >
                   Import bot
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={bootstrapping}
+                  onClick={async () => {
+                    setBootstrapping(true);
+                    try {
+                      const res = await fetch("/bootstrap", { method: "POST" });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) throw new Error(data?.error || "Bootstrap failed");
+                      toast("Team bootstrapped");
+                      onDone();
+                    } catch (err: any) {
+                      toast(err?.message ?? "Bootstrap failed");
+                    } finally {
+                      setBootstrapping(false);
+                    }
+                  }}
+                >
+                  {bootstrapping ? (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 14,
+                          height: 14,
+                          border: "2px solid currentColor",
+                          borderTopColor: "transparent",
+                          borderRadius: "50%",
+                          display: "inline-block",
+                          animation: "spin 0.8s linear infinite",
+                        }}
+                      />
+                      Bootstrapping…
+                    </span>
+                  ) : (
+                    "Bootstrap team"
+                  )}
                 </button>
               </div>
             </div>

@@ -4,10 +4,10 @@ The bot hub UI talks to the gitbot server over a plain REST + Server-Sent Events
 
 - **Base URL:** wherever `gitbot start` is listening, e.g. `http://localhost:3000`.
 - **Format:** JSON in, JSON out, unless noted. Errors are `{ "error": "<message>" }` with a 4xx/5xx status; some carry extra fields (noted below).
-- **Auth:** none. See [Security](../README.md#security) before exposing the port to anything but a trusted network.
+- **Auth:** none in local mode. When cloud mode is enabled (`GITBOT_CLOUD_MODE=1` or a non-empty `GITHUB_CLIENT_ID`), every API route except `/health` and `/auth/*` needs a signed `gitbot_session` cookie; see [Cloud](#cloud). See [Security](../README.md#security) before exposing the port to anything but a trusted network.
 - **CORS:** every origin is allowed for `GET`, `POST` and `PATCH`. `DELETE` is not in the allowed methods, so browser clients on another origin cannot delete; same-origin clients (the bundled UI) and non-browser clients can.
 
-Contents: [Workspace](#workspace) · [Bots](#bots) · [Threads](#threads) · [Chat](#chat) · [Sessions](#sessions) · [Event streams](#event-streams)
+Contents: [Workspace](#workspace) · [Bots](#bots) · [Threads](#threads) · [Chat](#chat) · [Cloud](#cloud) · [Sessions](#sessions) · [Event streams](#event-streams)
 
 ---
 
@@ -172,6 +172,70 @@ Anything else under `/marketplace/` is 404. Errors from this service are shaped
 `{ "error": { "code", "message" } }`; when it cannot be reached gitbot answers
 `502 MARKETPLACE_UNAVAILABLE`. The upstream is `GITBOT_MARKETPLACE_API`.
 
+## Cloud
+
+Cloud mode (GitHub OAuth login + GitHub repo selector) is optional and lives in `src/cloud-auth.ts`. It is off by default; with it off, gitbot behaves as a local server with no login screen and no auth changes.
+
+### Enabling it
+
+Cloud mode is on when `GITBOT_CLOUD_MODE=1` **or** `GITHUB_CLIENT_ID` is not empty. `readCloudConfig()` reads these variables from the environment:
+
+| Variable | Effect |
+|---|---|
+| `GITBOT_CLOUD_MODE` | `1` turns cloud mode on even without a GitHub client id. Any other value does not |
+| `GITHUB_CLIENT_ID` | GitHub OAuth App client id. Non-empty also turns cloud mode on |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret, used for the token exchange. If missing, `/auth/github` answers `503` and the callback redirects with `?auth_error=config` |
+| `GITBOT_AUTH_SECRET` | HMAC-SHA256 key for the session cookie and the OAuth `state`. If missing, nothing validates: `/auth/github` answers `503` and existing cookies are refused with `401` |
+| `GITBOT_ALLOWED_USERS` | Comma-separated GitHub logins allowed to sign in; trimmed and matched case-insensitively. Empty means nobody is allowed |
+| `GITBOT_PUBLIC_URL` | Public base URL, trailing slashes stripped. The OAuth `redirect_uri` is `<publicUrl>/auth/github/callback`. When empty it falls back to `http://<Host header>` |
+| `GITBOT_COOKIE_SECURE` | `1` always sets `Secure` on cookies, `0` never, unset/other = automatic: `Secure` when the first `X-Forwarded-Proto` value is `https` |
+| `GITBOT_GITHUB_OAUTH_URL` | OAuth host, default `https://github.com` |
+| `GITBOT_GITHUB_API_URL` | GitHub API base, default `https://api.github.com` |
+| `GITBOT_REPOS_DIR` | Root folder for cloned repos. Default: the server's working directory |
+
+Sessions are kept in server memory (single process, 7-day TTL). Restarting gitbot logs everyone out. The GitHub access token stays in memory on the server and is never returned in a JSON response or a log line.
+
+### Gate
+
+`enforceCloudAuth()` runs at the top of `handleRequest()`, before CORS and every route handler.
+
+- **Local mode** (cloud mode off): the gate is a no-op. Nothing about local auth changes.
+- **Cloud mode:** `/health` and every path starting with `/auth/` are public. Every other API route requires a valid `gitbot_session` cookie: HMAC matches `GITBOT_AUTH_SECRET`, the session exists in server memory, has not expired, and its login is still in `GITBOT_ALLOWED_USERS`. The static UI files are served before the gate, so the login page and app shell still load.
+
+Refusals are JSON `{ "error": "<message>" }`:
+
+| Status | Error | When |
+|---|---|---|
+| `401` | `Authentication required` | No `gitbot_session` cookie |
+| `401` | `Authentication not configured` | Cloud mode is on but `GITBOT_AUTH_SECRET` is empty |
+| `401` | `Invalid session` | Malformed cookie or bad HMAC signature |
+| `401` | `Session not found` | Signed cookie whose session is not in memory (e.g. after a restart) |
+| `401` | `Session expired` | Session passed its 7-day TTL |
+| `403` | `Forbidden` | Valid session, but the login is no longer in `GITBOT_ALLOWED_USERS` |
+
+### Auth and GitHub repo routes
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/auth/me` | public | In local mode: `{ cloudMode: false, authenticated: true }`. In cloud mode always `200`: `{ cloudMode: true, authenticated: false }` when there is no valid session (plus `forbidden: true` when the refusal was `403`), or `{ cloudMode: true, authenticated: true, user: { login, id, avatarUrl } }` |
+| `GET` | `/auth/github` | public | Starts OAuth: `302` to `<GITBOT_GITHUB_OAUTH_URL>/login/oauth/authorize` with `scope=read:user repo`, sets the `gitbot_oauth_state` cookie (10 min). `503` `GitHub OAuth is not configured` if client id, client secret or auth secret is missing. In local mode the path does not exist (`404`) |
+| `GET` | `/auth/github/callback` | public | Validates `state` against the cookie and its HMAC, exchanges `code` for a token, reads GitHub `/user`, checks the allowlist, stores the session, sets the `gitbot_session` cookie (7 days) and redirects `302` to `/`. Any failure redirects `302` to `/?auth_error=<code>` with `state`, `config`, `token`, `user`, `forbidden` or `github` |
+| `POST` | `/auth/logout` | public | Deletes the session named by the cookie if present, clears `gitbot_session`, returns `{ ok: true }` |
+| `GET` | `/github/repos?q=<text>` | session | Lists the signed-in user's repos from GitHub (`GET /user/repos?per_page=100&sort=updated`), mapped to `{ fullName, name, owner, private, defaultBranch, updatedAt, cloned, localPath? }`. `q` filters case-insensitively on `fullName`. `cloned` is true when `<repos root>/<owner>/<name>` exists; `localPath` (absolute) is included when `owner` and `name` are present. `502` `Failed to list GitHub repositories` if GitHub fails |
+| `POST` | `/github/repos/open` | session | Body `{ fullName: "owner/repo" }`. Verifies access with GitHub, then clones to `<repos root>/<owner>/<repo>` or, if that folder already has `.git`, runs `git pull --ff-only`. Returns `{ path, name, fullName, action }` where `action` is `"cloned"` or `"pulled"` |
+
+In local mode only `GET /auth/me` is handled; the other `/auth/*` and `/github/repos*` paths fall through to `404`.
+
+Both auth cookies are `HttpOnly; Path=/; SameSite=Lax`, plus `Secure` per `GITBOT_COOKIE_SECURE`. The session cookie value is `<random sid>.<HMAC-SHA256(sid, GITBOT_AUTH_SECRET)>`.
+
+`/github/repos/open` details:
+
+- `fullName` must match `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$` (max 200 chars) and neither segment may be `.` or contain `..`; otherwise `400` `fullName must be owner/repo`.
+- The resolved path must stay inside the repos root, otherwise `400` `Invalid repository path`.
+- GitHub's canonical `full_name` from the access check wins over the casing sent by the client.
+- `403` or `404` from GitHub becomes `404` `Repository not accessible`; any other non-200 becomes `502` `Failed to verify repository access`.
+- Git runs without a shell (`execFile`). The token is passed through `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_*`/`GIT_CONFIG_VALUE_*` environment headers, so it never lands in argv, `.git/config` or logs. A git failure returns `500` `Git cloned failed` or `Git pulled failed`.
+
 ## Sessions
 
 A session is one running (or finished) agent conversation, held in the server's memory.
@@ -216,6 +280,14 @@ Subagents in history: a `task` `tool_use` block carries `tool_use_id` plus `suba
 
 Events carry a `seq` field and an SSE `id:`, so a client that reconnects with `Last-Event-ID` receives what it missed. A finished session replays its events and closes.
 
+### Heartbeats
+
+Both streams send the SSE comment `: ping\n\n` every 25 s while the connection is open, so a proxy or tunnel does not close a stream that is quiet between events (Cloudflare Tunnel drops an origin-silent stream at 125 s with error 524). A comment is not an event: it has no `id:`, no `event:` and no `data:`, and clients ignore it.
+
+- `GITBOT_SSE_HEARTBEAT_MS` sets the interval in milliseconds. `0`, a negative value or a non-numeric value turns the heartbeat off.
+- `/events` sends buffered events first. A session that is no longer running replays them and closes, with no heartbeat. A running session starts the timer and stops it on `done`, `error`, `aborted` or when the client disconnects.
+- `/permissions/events` sends the first snapshot, then starts the timer; it stops when the client disconnects.
+
 ### `/events`
 
 | Event | Payload | Meaning |
@@ -241,9 +313,9 @@ Events carry a `seq` field and an SSE `id:`, so a client that reconnects with `L
 
 | Event | Payload | Meaning |
 |---|---|---|
-| `permissions` | `permissions[]` | Full snapshot of pending approvals |
+| `permissions` | `{ permissions, sessions }` | Full snapshot of pending approvals plus the state of every live session |
 
-Each entry has `sessionId`, `agent`, `repoPath`, `repoName`, `toolUseID`, `toolName` and `input`.
+The stream sends this snapshot once on connect and again on every change; it has no SSE `id:`. Each `permissions` entry has `sessionId`, `sdkSessionId`, `agent`, `repoPath`, `repoName`, `toolUseID`, `toolName` and `input`. Each `sessions` entry is `{ gitbotId, sessionId, status }`, where `status` is `awaiting_permissions` while the session has pending approvals, otherwise `running`, `done` or `error`.
 
 ## Usage
 

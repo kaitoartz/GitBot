@@ -108,7 +108,7 @@ export default function RoutingGroupEditor({
         return wanted.has((slash > 0 ? m.id.slice(0, slash) : "").toLowerCase());
       });
     }
-    if (srcOnlyFree) entries = entries.filter((m) => /(^|\/)free|:free$|\/free\b/i.test(m.id));
+    if (srcOnlyFree) entries = entries.filter((m) => /(^|\/)free|[:\-]free$|\/free\b/i.test(m.id));
     const safe = (p: string) => {
       try {
         return p.trim() ? new RegExp(p, "i") : null;

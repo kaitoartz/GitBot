@@ -74,10 +74,12 @@ function skillsSection(preset: NonNullable<SessionStore["botPreset"]>): string |
   const skills = preset.skills ?? [];
   if (!skills.length) return null;
   const lines = [
-    "SKILLS AVAILABLE TO YOU:",
-    "Procedures this bot was given. Before starting a task that matches one of",
-    "them, read its SKILL.md in full and follow it — do not improvise a procedure",
-    "a skill already spells out. Read only the ones a task needs.",
+    "MANDATORY ASSIGNED SKILLS (READ FIRST):",
+    "You MUST read the SKILL.md file (at the `read:` path below) for every assigned",
+    "skill relevant to the user's task BEFORE writing code, editing files, or",
+    "answering. Do NOT skip this step and do NOT improvise a procedure a skill",
+    "already defines. Briefly state which skill(s) you read when reporting your work.",
+    "A skill marked unavailable has no file to read: never claim you consulted it.",
     "",
   ];
   for (const skill of skills) {

@@ -37,11 +37,13 @@ import { chatMascotActivity } from "../lib/chat-mascot-activity";
 import BotName from "./bot-name";
 import { botTile } from "./bot-avatar";
 import TopBar, { type ViewMode } from "./top-bar";
+import CloudEntry, { useCloudWorkspace } from "./cloud-entry";
 import SettingsModal, { applyAppearancePrefs, loadAppearancePrefs } from "./settings-modal";
 
 import {
   botSetupAction,
   createBot,
+  createThread,
   deleteThread,
   getBots,
   getRuns,
@@ -138,6 +140,22 @@ type SessionGroup = { label: string; threads: ThreadFull[] };
 type Modal = { kind: "share"; bot: Bot; view?: "options" | "code" | "publish" } | { kind: "import" } | { kind: "create-agent" } | { kind: "delete-thread"; thread: ThreadFull } | null;
 
 export default function V2() {
+  return <CloudEntry><V2Workspace /></CloudEntry>;
+}
+
+type CloudWorkspace = {
+  user: { login: string; id: number; avatarUrl?: string };
+  repoPath: string;
+  repoName: string;
+  openRepoPicker: () => void;
+  logout: () => Promise<void>;
+};
+
+function V2Workspace() {
+  const cloudContext = useCloudWorkspace();
+  const cloud: CloudWorkspace = cloudContext?.user
+    ? { ...cloudContext, user: cloudContext.user }
+    : { user: { login: "", id: 0 }, repoPath: "", repoName: "", openRepoPicker: () => {}, logout: async () => {} };
   const [bots, setBots] = useState<Bot[]>([]);
   const [botsLoading, setBotsLoading] = useState(true);
   const [botsError, setBotsError] = useState<string | null>(null);
@@ -772,17 +790,6 @@ export default function V2() {
     setEditing(target);
   }
 
-  function newThread() {
-    dismissLearnMore();
-    if (!bot || threadPanel) return;
-    if (needsSetup(bot)) {
-      return;
-    }
-    setUserOpen(false);
-    setProfileId(null);
-    setThreadPanel(true);
-  }
-
   /** Opens the setup thread (making one first if missing) and auto-sends
    *  the opening prompt into it when it is still empty. */
   function openSetup(botId: string, kind: SetupRunKind = "start", sourceBot?: Bot) {
@@ -984,6 +991,32 @@ export default function V2() {
     toast(message);
   }
 
+  function createCloudThread() {
+    if (!bot || needsSetup(bot)) return;
+    const agent = bot.agent || "claude-code";
+    createThread(bot.id, cloud.repoPath, agent).then(
+      ({ thread }) => {
+        setThreads((prev) => [thread, ...prev]);
+        setThreadByBot((prev) => ({ ...prev, [bot.id]: thread.id }));
+      },
+      (error: unknown) => threadFailed(error instanceof Error ? error.message : String(error)),
+    );
+  }
+
+  function newThread() {
+    dismissLearnMore();
+    if (!bot || threadPanel) return;
+    if (needsSetup(bot)) return;
+    setUserOpen(false);
+    setProfileId(null);
+    if (cloud.user.login) {
+      setThreadPanel(false);
+      createCloudThread();
+      return;
+    }
+    setThreadPanel(true);
+  }
+
   // No bots yet (and done loading, no error): first run. The onboarding
   // flow takes the whole page; creating or importing reloads bots and
   // lands in the app with the new bot selected.
@@ -1003,6 +1036,10 @@ export default function V2() {
           }
           userName={user.name}
           userPhoto={user.photo}
+          cloudUser={cloud.user.login ? cloud.user : undefined}
+          cloudRepoName={cloud.repoName || undefined}
+          onChangeRepo={cloud.user.login ? cloud.openRepoPicker : undefined}
+          onCloudLogout={cloud.user.login ? cloud.logout : undefined}
           onProfile={toggleUserProfile}
           viewMode={viewMode}
           onToggleViewMode={toggleViewMode}
@@ -1039,6 +1076,10 @@ export default function V2() {
         }
         userName={user.name}
         userPhoto={user.photo}
+        cloudUser={cloud.user.login ? cloud.user : undefined}
+        cloudRepoName={cloud.repoName || undefined}
+        onChangeRepo={cloud.user.login ? cloud.openRepoPicker : undefined}
+        onCloudLogout={cloud.user.login ? cloud.logout : undefined}
         onProfile={toggleUserProfile}
         viewMode={viewMode}
         onToggleViewMode={toggleViewMode}
@@ -1450,6 +1491,7 @@ export default function V2() {
                 onLearnMorePermissions={() => openLearnMore("permissions")}
                 onOpenBot={bot ? () => openBotProfile(bot.id) : undefined}
                 onNewThread={bot && !setupRequired ? newThread : undefined}
+                key={activeThread?.id ?? "empty"}
                 booting={botsLoading || threadsLoading}
                 setup={
                   setupRequired && bot?.setupInstructions
@@ -1465,7 +1507,7 @@ export default function V2() {
                 }
               />
               <div className="thread-overlay" aria-hidden={!threadPanel}>
-                {threadPanel && bot && (
+                {threadPanel && bot && !cloud.user.login && (
                   <ThreadPanel
                     key={bot.id}
                     active={!userOpen && !modal && !editing && !showProfile && !learnMore}

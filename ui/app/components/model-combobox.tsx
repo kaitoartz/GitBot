@@ -171,7 +171,7 @@ export default function ModelCombobox({
   );
 }
 
-/** Free tier marker, matching the catalog's own naming (`:free`, `.../free`). */
+/** Free tier marker, matching the catalog's own naming (`:free`, `-free`, `.../free`). */
 function isFreeRef(ref: string): boolean {
-  return /:free$|(^|\/)free\b/i.test(ref);
+  return /(^|\/)free|[:\-]free$|\/free\b/i.test(ref);
 }

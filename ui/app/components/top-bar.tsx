@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { IconSettings } from "@tabler/icons-react";
+import { IconBrandGithub, IconSettings } from "@tabler/icons-react";
 import Logo from "./logo";
 import UserChip from "./user-chip";
 import { DEFAULT_USER_NAME } from "../lib/user-prefs";
@@ -33,6 +33,10 @@ export default function TopBar({
   onSelectBot,
   onSelectThread,
   onOpenSettings,
+  cloudUser,
+  cloudRepoName,
+  onChangeRepo,
+  onCloudLogout,
 }: {
   actions?: ReactNode;
   userName?: string;
@@ -48,6 +52,10 @@ export default function TopBar({
   onSelectBot?: (id: string) => void;
   onSelectThread?: (id: string) => void;
   onOpenSettings?: () => void;
+  cloudUser?: { login: string; id: number; avatarUrl?: string };
+  cloudRepoName?: string;
+  onChangeRepo?: () => void;
+  onCloudLogout?: () => Promise<void>;
 }) {
   const modeLabel = viewMode === "companion" ? "Console" : "Companion";
   const modeTitle =
@@ -87,6 +95,18 @@ export default function TopBar({
           />
         )}
         {actions}
+        {cloudUser && (
+          <>
+            {cloudRepoName && <span className="cloud-active-repo" title={cloudRepoName}>{cloudRepoName}</span>}
+            <button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label="Change GitHub repository" title="Change repository">
+              <IconBrandGithub size={16} aria-hidden="true" /><span>Change repo</span>
+            </button>
+            <button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`Sign out of GitHub account ${cloudUser.login}`} title="Sign out">
+              {cloudUser.avatarUrl ? <img src={cloudUser.avatarUrl} alt="" width={22} height={22} loading="lazy" /> : <span className="cloud-user-initial">{cloudUser.login.slice(0, 1).toUpperCase()}</span>}
+              <span>@{cloudUser.login}</span><span className="cloud-signout-label">Log out</span>
+            </button>
+          </>
+        )}
         {onOpenSettings && (
           <button
             type="button"
@@ -99,7 +119,7 @@ export default function TopBar({
             <IconSettings size={15} stroke={1.8} />
           </button>
         )}
-        <UserChip name={userName} photo={userPhoto} onClick={onProfile} />
+        {!cloudUser && <UserChip name={userName} photo={userPhoto} onClick={onProfile} />}
       </div>
     </header>
   );
@@ -224,4 +244,3 @@ function ListSwitcher({
     </div>
   );
 }
-

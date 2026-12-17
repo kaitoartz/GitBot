@@ -73,7 +73,7 @@ El agente debe recolectar contexto real, no suponerlo:
 | Qué mirar | Para qué |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md`, `README.md` | reglas, stack, comandos |
-| `.agents/` (si existe) | `skills/`, `modules/`, `rules/`, `docs/`, `tasks.json` |
+| `.agents/` (si existe) | `skills/`, `modules/`, `rules/`, `docs/` |
 | `.agents/skills/*/SKILL.md` | skills propias del proyecto (prioridad sobre globales) |
 | `package.json` / `pyproject.toml` / `*.csproj` | stack y scripts de verificación |
 | `docs/` | arquitectura, convenciones, roadmap |
@@ -85,11 +85,22 @@ Si `.agents/` existe, el preset debe apoyarse en sus skills y sus reglas; el
 ```
 Contexto del proyecto: antes de actuar, lee AGENTS.md y revisa .agents/ …
 Sus reglas mandan sobre las tuyas. Si .agents/skills trae skills propias,
-úsalas antes que las globales.
+úsalas antes que las globales. La gestión de tareas/kanban se hace en
+producción vía Gamaflow MCP: no uses PROJECT_SYNC.md ni archivos locales de
+tareas.
 ```
 
 Ese texto vive en `preset.context` y el script lo antepone a las instrucciones
 de **todos** los bots.
+
+### Gestión de tareas: Gamaflow MCP (no archivos locales)
+
+Las tareas y el kanban se gestionan en **producción** con **Gamaflow MCP**
+(proyecto `Gitbot`, id `p2`, clave `GIT`) usando `list_projects`, `list_tasks`,
+`get_task`, `create_task`, `update_task`, `manage_subtasks` y `add_comment`.
+`docs/PROJECT_SYNC.md` y `.gr8r/tasks.json` quedan **deprecados/históricos**: no
+se usan como fuente ni destino de tareas. El Orquestador y el Planeador lo tienen
+explícito en sus instrucciones.
 
 ---
 
