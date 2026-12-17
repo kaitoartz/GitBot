@@ -35,7 +35,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     GITBOT_DATA_DIR=/data/gitbot \
     GITBOT_REPOS_DIR=/data/repos \
-    GITBOT_OPENCODE_BIN=/opt/opencode-v1/node_modules/opencode-ai/bin/opencode \
+    GITBOT_OPENCODE_BIN=/opt/opencode-v1/node_modules/opencode-ai/bin/opencode.exe \
     GITBOT_OPENCODE_DATA_HOME=/data/gitbot/opencode-v1-data \
     GITBOT_PUBLIC_URL=https://gamagitos.gamatory.com
 
@@ -50,6 +50,11 @@ RUN npm ci --omit=dev \
   && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /opt/opencode-v1 /opt/opencode-v1
+
+# start-opencode.ts checks `opencode --version` on PATH before falling back to
+# GITBOT_OPENCODE_BIN; expose the pinned 1.x binary there too.
+RUN ln -sf /opt/opencode-v1/node_modules/opencode-ai/bin/opencode.exe /usr/local/bin/opencode \
+  && opencode --version
 
 EXPOSE 3000
 VOLUME ["/data/gitbot", "/data/repos"]
