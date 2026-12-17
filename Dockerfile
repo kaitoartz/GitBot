@@ -37,7 +37,7 @@ ENV NODE_ENV=production \
     GITBOT_REPOS_DIR=/data/repos \
     GITBOT_OPENCODE_BIN=/opt/opencode-v1/node_modules/opencode-ai/bin/opencode \
     GITBOT_OPENCODE_DATA_HOME=/data/gitbot/opencode-v1-data \
-    GITBOT_PUBLIC_URL=https://gitbot.gamatory.com
+    GITBOT_PUBLIC_URL=https://gamagitos.gamatory.com
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates curl \
@@ -59,4 +59,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # --public-url makes the server bind 0.0.0.0 (anything other than "local") and
 # skips the LAN QR code that makes no sense in a container.
-CMD ["node", "dist/index.js", "start", "--port", "3000", "--public-url", "https://gitbot.gamatory.com"]
+CMD ["node", "dist/index.js", "start", "--port", "3000", "--public-url", "https://gamagitos.gamatory.com"]

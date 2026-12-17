@@ -14,6 +14,10 @@ Next.js 16 + React + Tailwind v4 + TypeScript UI for the GitBot CLI repository.
 The backend lives in the repository root under `src/`, serves the static export,
 and stores machine-local state in `~/.gitbot` (`bots.json`, `threads.json`).
 
+## Marca y memoria
+
+La marca pública del producto es **Gamagitos** (https://gamagitos.gamatory.com); consulta [ui/BRANDING.md](BRANDING.md) para identidad, paleta y reglas visuales. No renombres variables/rutas internas heredadas (`GITBOT_*`, `.gitbot/`) sin tarea explícita.
+
 ## Commands
 
 - From `ui/`, `npm run dev` starts the standalone Next.js development server.

@@ -1,4 +1,4 @@
-# Master Plan — GitBot Cloud (`gitbot.gamatory.com`)
+# Master Plan — GitBot Cloud (`gamagitos.gamatory.com`)
 
 > Plan de producto y arquitectura mínima (criterio Ponytail) para operar GitBot en la nube, conectarlo a repositorios de GitHub y compartir equipos de bots con colaboradores usando sus propias API keys (BYOK).
 
@@ -8,7 +8,7 @@
 
 | Usuario | Dolor actual | Objetivo |
 | --- | --- | --- |
-| **Dueño (admin)** | GitBot solo corre en `localhost`; no sirve desde móvil ni otros dispositivos sin dejar el PC prendido o abrir túneles manuales. | Abrir `https://gitbot.gamatory.com` desde cualquier dispositivo, elegir un repo de GitHub y operar sus bots. |
+| **Dueño (admin)** | GitBot solo corre en `localhost`; no sirve desde móvil ni otros dispositivos sin dejar el PC prendido o abrir túneles manuales. | Abrir `https://gamagitos.gamatory.com` desde cualquier dispositivo, elegir un repo de GitHub y operar sus bots. |
 | **Colaborador** | Los bots de un proyecto viven solo en el `.gitbot/` local del dueño; no hay forma segura de compartir los roles/instrucciones sin compartir API keys ni historial. | Entrar por GitHub al mismo repo, heredar los bots del proyecto, cargar **sus propias API keys (BYOK)** y asignar modelos sin ver credenciales ni hilos ajenos. |
 
 **Evidencia del repositorio actual:**
@@ -41,7 +41,7 @@ Azure VM Linux (crédito GitHub Student Pack)
 
 ### Decisiones clave de infraestructura
 
-1. **Subdominio en Cloudflare (`gitbot.gamatory.com`), NO un 3er Cloudflare Pages:**
+1. **Subdominio en Cloudflare (`gamagitos.gamatory.com`), NO un 3er Cloudflare Pages:**
    - Aunque Cloudflare Pages Free permite hasta **100 proyectos** y **100 custom domains por proyecto**, GitBot necesita `opencode`, `git`, `bash` y aislamiento de procesos, lo cual no corre en Pages ni Workers.
    - GitBot ya sirve su UI estática desde el mismo proceso Node (`BASE = ""`). Separar UI en Pages y API en Azure agrega CORS, cookies cross-origin y doble deploy sin beneficio.
    - `gamatory.com` y `gamaflow.gamatory.com` permanecen intactos en Cloudflare Pages. Universal SSL cubre gratis los subdominios de primer nivel (`*.gamatory.com`).
@@ -116,7 +116,7 @@ Resultado: un mismo repositorio sirve tanto en **GitBot Cloud** como en **`gitbo
 ## 6. Flujo crítico de usuario
 
 1. **Dueño (una vez por repo):** prepara `.gitbot/` con `.gitignore` y sube `.gitbot/bots.json` (sin `model` ni rutas locales) a GitHub.
-2. **Dueño o Colaborador** abre `https://gitbot.gamatory.com` → "Sign in with GitHub".
+2. **Dueño o Colaborador** abre `https://gamagitos.gamatory.com` → "Sign in with GitHub".
 3. **Selecciona repositorio** de su lista de GitHub → el servidor verifica acceso, clona/actualiza en su carpeta aislada y carga los bots del repo.
 4. **Configura BYOK (solo primera vez):** pega su API key de proveedor y elige un modelo default (con opción de override por bot).
 5. **Abre thread y chatea:** el bot corre en el contenedor aislado del usuario → revisa diffs → decide si hace commit/push o PR.
@@ -129,12 +129,12 @@ Resultado: un mismo repositorio sirve tanto en **GitBot Cloud** como en **`gitbo
 - Separar `bots.json` portable de `models.local.json` y generar `.gitbot/.gitignore`.
 - **Aceptación:** clonar un repo con `.gitbot/bots.json` en otra carpeta permite levantar `gitbot start`, asignar modelos propios y correr un turno sin contaminar `git status`.
 
-### Fase 1 — `gitbot.gamatory.com` single-user (2–3 días)
-- Levantar 1 VM Linux Ubuntu en Azure (Student Pack) + Docker + Named Cloudflare Tunnel hacia `gitbot.gamatory.com`.
+### Fase 1 — `gamagitos.gamatory.com` single-user (2–3 días)
+- Levantar 1 VM Linux Ubuntu en Azure (Student Pack) + Docker + Named Cloudflare Tunnel hacia `gamagitos.gamatory.com`.
 - Agregar heartbeat SSE cada 25s en `GET /events` (`src/server.ts`).
 - Agregar GitHub OAuth (allowlist = solo tu cuenta) + selector de repos GitHub + clone/pull.
 - *(Opcional sin código)* Activar Cloudflare Access Free delante del subdominio mientras dure la fase privada.
-- **Aceptación:** desde el celular (4G/Wi-Fi), iniciar sesión en `https://gitbot.gamatory.com`, abrir un repo propio y completar un turno de OpenCode sin errores `524` ni cortes de SSE.
+- **Aceptación:** desde el celular (4G/Wi-Fi), iniciar sesión en `https://gamagitos.gamatory.com`, abrir un repo propio y completar un turno de OpenCode sin errores `524` ni cortes de SSE.
 
 ### Fase 2 — Colaboradores + BYOK aislado (5–7 días)
 - Implementar almacenamiento cifrado `/data/users/<gh_id>/keys.enc` (AES-256-GCM) y `models.local.json` por usuario.
@@ -154,7 +154,7 @@ Resultado: un mismo repositorio sirve tanto en **GitBot Cloud** como en **`gitbo
 
 | Métrica | Definición | Objetivo 90d |
 | --- | --- | --- |
-| Uso remoto del dueño | Turnos completados en `gitbot.gamatory.com` fuera de `localhost` | >= 10 turnos/semana |
+| Uso remoto del dueño | Turnos completados en `gamagitos.gamatory.com` fuera de `localhost` | >= 10 turnos/semana |
 | Tiempo de onboarding colaborador | Minutos desde primer login hasta primer turno completado con BYOK propio | < 5 min |
 | Colaboradores activos | Colaboradores distintos que completan >= 1 turno en un repo compartido | >= 2 |
 | Incidentes de secretos | API keys o `threads.json` expuestos en Git, logs, respuestas HTTP o entre usuarios | 0 |
@@ -176,7 +176,7 @@ Resultado: un mismo repositorio sirve tanto en **GitBot Cloud** como en **`gitbo
 ## 10. Decisiones abiertas y siguiente experimento
 
 ### Decisiones pedidas al usuario
-1. **¿Partimos por Fase 0 (split `.gitbot/` local) o Fase 1 (spike `gitbot.gamatory.com` en Azure con túnel)?** *(Recomendado: Fase 0 primero porque destraba el contrato de datos y sirve hoy mismo en local).*
+1. **¿Partimos por Fase 0 (split `.gitbot/` local) o Fase 1 (spike `gamagitos.gamatory.com` en Azure con túnel)?** *(Recomendado: Fase 0 primero porque destraba el contrato de datos y sirve hoy mismo en local).*
 2. **¿Allowlist cerrada para Fase 1 (solo tu usuario GitHub) y colaboradores recién en Fase 2?** *(Recomendado: sí, evita construir aislamiento multi-usuario antes de validar uso remoto real).*
 
 ### Siguiente experimento más barato (hoy, 20 min, $0)

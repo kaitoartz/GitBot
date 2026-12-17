@@ -1,5 +1,9 @@
 # GitBot branding
 
+## Marca: Gamagitos
+
+El nombre público/de producto es **Gamagitos**, servido en `https://gamagitos.gamatory.com`. Vive dentro del ecosistema `gamatory.com`, junto a Gamaflow. La paleta, las mascotas y los tokens de este documento se mantienen como base hasta el rebrand visual de la UI; este cambio de nombre no es todavía un rediseño.
+
 Single source of truth for brand color. Check this file before adding
 any color to the UI.
 

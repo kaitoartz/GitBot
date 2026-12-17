@@ -1,6 +1,6 @@
-# GitBot Cloud — despliegue Fase 1 (`gitbot.gamatory.com`)
+# GitBot Cloud — despliegue Fase 1 (`gamagitos.gamatory.com`)
 
-Runbook de GIT-215: una VM Ubuntu en Azure (crédito Student Pack), un GitHub OAuth App (solo el dueño en la allowlist), GitBot en Docker y un Named Cloudflare Tunnel hacia `gitbot.gamatory.com`. **No se abren puertos 80/443**: `cloudflared` sale hacia Cloudflare y habla con `127.0.0.1:3000` en la VM.
+Runbook de GIT-215: una VM Ubuntu en Azure (crédito Student Pack), un GitHub OAuth App (solo el dueño en la allowlist), GitBot en Docker y un Named Cloudflare Tunnel hacia `gamagitos.gamatory.com`. **No se abren puertos 80/443**: `cloudflared` sale hacia Cloudflare y habla con `127.0.0.1:3000` en la VM.
 
 Cubre solo la Fase 1 (un usuario). BYOK, contenedores por usuario y GitHub App son Fase 2/3 y no existen todavía en el código. El auth y el selector de repos viven en `src/cloud-auth.ts`; el `Dockerfile` construye la UI estática, el CLI y empaqueta OpenCode 1.19.3 fijo en la imagen.
 
@@ -21,8 +21,8 @@ Cubre solo la Fase 1 (un usuario). BYOK, contenedores por usuario y GitHub App s
    | Campo | Valor |
    |---|---|
    | Application name | `GitBot Cloud` |
-   | Homepage URL | `https://gitbot.gamatory.com` |
-   | Authorization callback URL | `https://gitbot.gamatory.com/auth/github/callback` |
+   | Homepage URL | `https://gamagitos.gamatory.com` |
+   | Authorization callback URL | `https://gamagitos.gamatory.com/auth/github/callback` |
 
 3. **Register application**.
 4. Copia el **Client ID**.
@@ -70,7 +70,7 @@ GITHUB_CLIENT_ID=<client-id-del-paso-1>
 GITHUB_CLIENT_SECRET=<client-secret-del-paso-1>
 GITBOT_AUTH_SECRET=<salida-de-openssl-rand-hex-32>
 GITBOT_ALLOWED_USERS=<tu-login-github>
-GITBOT_PUBLIC_URL=https://gitbot.gamatory.com
+GITBOT_PUBLIC_URL=https://gamagitos.gamatory.com
 GITBOT_COOKIE_SECURE=1
 GITBOT_DATA_DIR=/data/gitbot
 GITBOT_REPOS_DIR=/data/repos
@@ -108,7 +108,7 @@ Rutas de datos que usa la imagen:
 | `GITBOT_REPOS_DIR=/data/repos` | `src/cloud-auth.ts` | Clones en `/data/repos/<owner>/<repo>` |
 | `GITBOT_OPENCODE_DATA_HOME=/data/gitbot/opencode-v1-data` | `src/start-opencode.ts` | `XDG_DATA_HOME` de OpenCode 1.x (SQLite y sesiones), separado de OpenCode 2.x |
 
-El `Dockerfile` ya trae estos valores como `ENV` por defecto, más `GITBOT_OPENCODE_BIN=/opt/opencode-v1/node_modules/opencode-ai/bin/opencode` y `GITBOT_PUBLIC_URL=https://gitbot.gamatory.com`. Repetirlos en `~/gitbot-cloud.env` no hace daño y deja el runbook explícito; los volúmenes de abajo son los que hacen persistentes `/data/gitbot` y `/data/repos`.
+El `Dockerfile` trae las rutas y `GITBOT_OPENCODE_BIN=/opt/opencode-v1/node_modules/opencode-ai/bin/opencode` como `ENV` por defecto. El env file repite lo necesario y fija `GITBOT_PUBLIC_URL=https://gamagitos.gamatory.com`, que es la URL con la que se arma el `redirect_uri` de OAuth. Los volúmenes de abajo son los que hacen persistentes `/data/gitbot` y `/data/repos`.
 
 ## 4. Construir y levantar el contenedor
 
@@ -133,7 +133,10 @@ docker run -d --name gitbot-cloud --restart unless-stopped \
   gitbot-cloud:latest
 ```
 
-El `CMD` del Dockerfile es `node dist/index.js start --port 3000 --public-url https://gitbot.gamatory.com`. La imagen es multi-stage (`node:22-bookworm-slim`), instala `git`, `ca-certificates` y `curl`, compila el CLI + la UI estática y trae OpenCode 1.19.3 en `/opt/opencode-v1` con `GITBOT_OPENCODE_BIN` ya apuntando ahí. El `HEALTHCHECK` consulta `http://127.0.0.1:3000/health` cada 30 s.
+El `CMD` del Dockerfile arranca `node dist/index.js start --port 3000 --public-url <URL pública>`; en este runbook la URL es `https://gamagitos.gamatory.com`. La imagen es multi-stage (`node:22-bookworm-slim`), instala `git`, `ca-certificates` y `curl`, compila el CLI + la UI estática y trae OpenCode 1.19.3 en `/opt/opencode-v1` con `GITBOT_OPENCODE_BIN` ya apuntando ahí. El `HEALTHCHECK` consulta `http://127.0.0.1:3000/health` cada 30 s.
+
+> [!NOTE]
+> Si la imagen horneada todavía declara el host anterior en su `ENV GITBOT_PUBLIC_URL` o en el `CMD`, el valor que manda para OAuth es `GITBOT_PUBLIC_URL` de `~/gitbot-cloud.env`. Rebuild de la imagen cuando GIT-215 actualice el `Dockerfile` a `gamagitos.gamatory.com`.
 
 Notas de por qué esos flags:
 
@@ -165,7 +168,7 @@ En el dashboard de Cloudflare (**Zero Trust → Networks → Tunnels**):
    - Subdomain: `gitbot`
    - Domain: `gamatory.com`
    - Service: **HTTP** → `127.0.0.1:3000`
-5. Guarda. Cloudflare crea el registro DNS `gitbot.gamatory.com` (proxy naranja).
+5. Guarda. Cloudflare crea el registro DNS `gamagitos.gamatory.com` (proxy naranja).
 
 En la VM, instala `cloudflared` y registra el servicio con el token:
 
@@ -179,7 +182,7 @@ sudo systemctl status cloudflared --no-pager
 Comprueba desde tu PC:
 
 ```bash
-curl -s https://gitbot.gamatory.com/health
+curl -s https://gamagitos.gamatory.com/health
 ```
 
 El Named Tunnel soporta SSE (a diferencia de los Quick Tunnels `*.trycloudflare.com`, que bufferean `text/event-stream`). El heartbeat `: ping\n\n` de `GET /events` y `GET /permissions/events` (25 s por defecto, `GITBOT_SSE_HEARTBEAT_MS`) evita el Error 524 de Cloudflare.
@@ -190,7 +193,7 @@ Candado extra delante del subdominio, sin tocar código:
 
 1. Zero Trust → **Access → Applications → Add an application → Self-hosted**.
 2. Application name: `GitBot Cloud`.
-3. Application domain: `gitbot.gamatory.com`.
+3. Application domain: `gamagitos.gamatory.com`.
 4. Policy: **Allow**, Include → **Emails** → tu email.
 5. Guarda y prueba desde el móvil: primero pide login de Cloudflare Access, después el login de GitHub de GitBot.
 
@@ -200,10 +203,10 @@ Access no reemplaza la allowlist de GitBot: `GITBOT_ALLOWED_USERS` sigue siendo 
 
 Marca cada punto con el celular en 4G (no solo Wi-Fi):
 
-- [ ] **Salud pública:** `curl -s https://gitbot.gamatory.com/health` responde `{"status":"ok",...}`.
-- [ ] **Modo cloud activo:** `curl -s https://gitbot.gamatory.com/auth/me` responde `{"cloudMode":true,"authenticated":false}` (200, sin cookie).
-- [ ] **Gate cerrado:** `curl -s -o /dev/null -w "%{http_code}\n" https://gitbot.gamatory.com/bots` devuelve `401` (sin Access; con Access puede ser `302`).
-- [ ] **Login:** abrir `https://gitbot.gamatory.com`, pulsar **Sign in with GitHub**, autorizar. Vuelve a `/` con el selector **Choose a repository** y `Signed in as @<tu-login>`.
+- [ ] **Salud pública:** `curl -s https://gamagitos.gamatory.com/health` responde `{"status":"ok",...}`.
+- [ ] **Modo cloud activo:** `curl -s https://gamagitos.gamatory.com/auth/me` responde `{"cloudMode":true,"authenticated":false}` (200, sin cookie).
+- [ ] **Gate cerrado:** `curl -s -o /dev/null -w "%{http_code}\n" https://gamagitos.gamatory.com/bots` devuelve `401` (sin Access; con Access puede ser `302`).
+- [ ] **Login:** abrir `https://gamagitos.gamatory.com`, pulsar **Sign in with GitHub**, autorizar. Vuelve a `/` con el selector **Choose a repository** y `Signed in as @<tu-login>`.
 - [ ] **Allowlist:** entrar con otra cuenta GitHub (si puedes) termina en `/?auth_error=forbidden`; no hay acceso.
 - [ ] **Abrir repo:** elegir un repo → `Cloning…` la primera vez, `Sync` después. En la VM: `docker exec gitbot-cloud ls -la /data/repos/<owner>/<repo>` muestra el clon.
 - [ ] **Turno OpenCode > 3 min:** con `OPENROUTER_API_KEY` o `ANTHROPIC_API_KEY` cargada en `~/gitbot-cloud.env`, abrir un hilo con un bot de `agent: opencode` y lanzar un prompt que tarde más de 3 minutos. Debe terminar sin **Error 524**, sin corte de SSE y sin botón de reintento.
@@ -217,7 +220,7 @@ Marca cada punto con el celular en 4G (no solo Wi-Fi):
 | Síntoma | Causa probable | Arreglo |
 |---|---|---|
 | `/?auth_error=config` tras autorizar | Falta `GITBOT_AUTH_SECRET`, `GITHUB_CLIENT_ID` o `GITHUB_CLIENT_SECRET` | Revisa `~/gitbot-cloud.env` y reinicia el contenedor |
-| `/?auth_error=state` | `state` no coincide con la cookie: `GITBOT_PUBLIC_URL` incorrecto, callback URL distinto o cookies bloqueadas | Verifica `https://gitbot.gamatory.com/auth/github/callback` en el OAuth App y que el dominio sea exactamente el mismo |
+| `/?auth_error=state` | `state` no coincide con la cookie: `GITBOT_PUBLIC_URL` incorrecto, callback URL distinto o cookies bloqueadas | Verifica `https://gamagitos.gamatory.com/auth/github/callback` en el OAuth App y que el dominio sea exactamente el mismo |
 | `/?auth_error=forbidden` | El login no está en `GITBOT_ALLOWED_USERS` | Agrega el login (sin `@`) separado por coma y reinicia |
 | `/?auth_error=token` | `GITHUB_CLIENT_SECRET` inválido o regenerado | Genera otro secret en el OAuth App y actualiza el env |
 | `/?auth_error=user` o `github` | Falla la API de GitHub (`GITBOT_GITHUB_API_URL`) o la red del contenedor | Prueba desde la VM `curl -s https://api.github.com` y revisa `docker logs gitbot-cloud \| grep cloud-auth` |
@@ -227,4 +230,4 @@ Marca cada punto con el celular en 4G (no solo Wi-Fi):
 | `500 Git cloned failed` / `Git pulled failed` | Disco lleno o conflicto en `pull --ff-only` | `docker logs gitbot-cloud`, revisa espacio en el volumen `gitbot-repos` (`docker system df -v`) y resuelve el conflicto en `/data/repos/<owner>/<repo>` |
 | Turno OpenCode falla por proveedor | Falta la API key LLM o el bot tiene un `model` inválido | Agrega `OPENROUTER_API_KEY` o `ANTHROPIC_API_KEY` a `~/gitbot-cloud.env`, reinicia el contenedor y usa un `model` `provider/model` válido |
 | Error `524` en un turno largo | Heartbeat apagado o stream sin bytes | Deja `GITBOT_SSE_HEARTBEAT_MS` sin set (25 s) y verifica que el tunnel apunte a `http://127.0.0.1:3000` |
-| `https://gitbot.gamatory.com` no carga | `cloudflared` caído o DNS sin crear | `sudo systemctl status cloudflared`, revisa el Public hostname del tunnel |
+| `https://gamagitos.gamatory.com` no carga | `cloudflared` caído o DNS sin crear | `sudo systemctl status cloudflared`, revisa el Public hostname del tunnel |
