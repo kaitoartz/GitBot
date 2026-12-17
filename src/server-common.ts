@@ -26,7 +26,7 @@ export interface IResponse {
   headersSent: boolean;
   writableEnded: boolean;
   destroyed?: boolean;
-  writeHead(statusCode: number, headers?: Record<string, string>): void;
+  writeHead(statusCode: number, headers?: Record<string, string | string[]>): void;
   write(chunk: string): void;
   end(chunk?: string): void;
 }

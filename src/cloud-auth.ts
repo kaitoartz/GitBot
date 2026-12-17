@@ -158,15 +158,17 @@ export function requireSession(
 }
 
 function redirect(res: IResponse, location: string, setCookies: string[] = []): void {
-  const headers: Record<string, string> = { Location: location, "Cache-Control": "no-store" };
-  if (setCookies.length) headers["Set-Cookie"] = setCookies.join(", ");
+  const headers: Record<string, string | string[]> = { Location: location, "Cache-Control": "no-store" };
+  // One Set-Cookie header per cookie: joining with ", " lets a later Max-Age=0
+  // (state-clear) override the session cookie's Max-Age.
+  if (setCookies.length) headers["Set-Cookie"] = setCookies;
   res.writeHead(302, headers);
   res.end();
 }
 
 function jsonWithCookies(res: IResponse, status: number, body: unknown, setCookies: string[] = []): void {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (setCookies.length) headers["Set-Cookie"] = setCookies.join(", ");
+  const headers: Record<string, string | string[]> = { "Content-Type": "application/json" };
+  if (setCookies.length) headers["Set-Cookie"] = setCookies;
   res.writeHead(status, headers);
   res.end(JSON.stringify(body));
 }

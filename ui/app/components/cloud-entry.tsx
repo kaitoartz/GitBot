@@ -40,8 +40,9 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
     getAuthMe().then((result) => {
       if (!alive) return;
       setAuth(result);
-      const forbidden = new URLSearchParams(window.location.search).get("auth_error") === "forbidden";
-      if (forbidden) setAuthError("Contact your administrator");
+      const authError = new URLSearchParams(window.location.search).get("auth_error");
+      if (authError === "forbidden") setAuthError("Contact your administrator");
+      else if (authError) setAuthError("Sign in could not be completed. Please try again.");
       if (result.cloudMode && result.authenticated) {
         try {
           const saved = localStorage.getItem(ACTIVE_REPO_KEY);

@@ -196,7 +196,7 @@ test("full OAuth flow: allowed user gets HttpOnly cookie, /auth/me user, /github
     assert.equal(location.searchParams.get("redirect_uri"), "http://gitbot.test/auth/github/callback");
     const state = location.searchParams.get("state");
     assert.ok(state && state.includes("."), "state must be signed");
-    assert.ok(String(startRes.headers["Set-Cookie"] ?? "").includes("gitbot_oauth_state="));
+    assert.ok(startRes.headers["Set-Cookie"].some((c) => c.includes("gitbot_oauth_state=")));
 
     // 2) callback with a valid state cookie + code
     const cbRes = fakeRes();
@@ -211,11 +211,20 @@ test("full OAuth flow: allowed user gets HttpOnly cookie, /auth/me user, /github
     );
     assert.equal(cbRes.status, 302);
     assert.equal(cbRes.headers.Location, "/");
-    const setCookie = String(cbRes.headers["Set-Cookie"] ?? "");
-    assert.match(setCookie, /gitbot_session=[^;]+; HttpOnly; Path=\/; SameSite=Lax; Max-Age=\d+/);
-    assert.equal(/Secure/.test(setCookie), false, "plain http test must not set Secure");
-    assert.ok(!setCookie.includes("gho_test_token"), "access_token must never be in the cookie");
-    const sessionPair = setCookie.match(/gitbot_session=([^;]+)/)[1];
+    // Set-Cookie must be an array: one header per cookie. Joined with ", " the
+    // state-clear Max-Age=0 would override the session's Max-Age and log the user out.
+    const setCookieList = cbRes.headers["Set-Cookie"];
+    assert.ok(Array.isArray(setCookieList), "Set-Cookie must be an array");
+    assert.equal(setCookieList.length, 2, "session cookie + state-clear cookie");
+    const sessionCookie = setCookieList.find((c) => c.startsWith("gitbot_session="));
+    const stateCookie = setCookieList.find((c) => c.startsWith("gitbot_oauth_state="));
+    assert.ok(sessionCookie && stateCookie, "both cookies present");
+    assert.match(sessionCookie, /gitbot_session=[^;]+; HttpOnly; Path=\/; SameSite=Lax; Max-Age=604800/);
+    assert.equal(/Max-Age=0/.test(sessionCookie), false, "session must keep Max-Age=604800");
+    assert.equal(/Secure/.test(sessionCookie), false, "plain http test must not set Secure");
+    assert.ok(!sessionCookie.includes("gho_test_token"), "access_token must never be in the cookie");
+    assert.match(stateCookie, /Max-Age=0/);
+    const sessionPair = sessionCookie.match(/gitbot_session=([^;]+)/)[1];
 
     // 3) /auth/me with that cookie
     const meRes = fakeRes();
@@ -294,7 +303,9 @@ test("full OAuth flow: allowed user gets HttpOnly cookie, /auth/me user, /github
     );
     assert.equal(outRes.status, 200);
     assert.deepEqual(outRes.json, { ok: true });
-    assert.match(String(outRes.headers["Set-Cookie"]), /gitbot_session=;.*Max-Age=0/);
+    const outCookies = outRes.headers["Set-Cookie"];
+    assert.ok(Array.isArray(outCookies) && outCookies.length === 1, "logout sets one cookie header");
+    assert.match(outCookies[0], /gitbot_session=;.*Max-Age=0/);
     const afterLogout = fakeRes();
     assert.equal(enforceCloudAuth(fakeReq({ url: "/bots", headers: { cookie: `gitbot_session=${sessionPair}` } }), afterLogout, cfg), false);
     assert.equal(afterLogout.status, 401);
@@ -327,8 +338,11 @@ test("callback: user outside allowlist redirects to /?auth_error=forbidden with 
     );
     assert.equal(cbRes.status, 302);
     assert.equal(cbRes.headers.Location, "/?auth_error=forbidden");
-    assert.equal(/gitbot_session=/.test(String(cbRes.headers["Set-Cookie"] ?? "")), false, "must not issue a session cookie");
-    assert.match(String(cbRes.headers["Set-Cookie"] ?? ""), /gitbot_oauth_state=;.*Max-Age=0/);
+    const forbiddenCookies = cbRes.headers["Set-Cookie"];
+    assert.ok(Array.isArray(forbiddenCookies), "Set-Cookie must be an array");
+    assert.equal(forbiddenCookies.some((c) => c.startsWith("gitbot_session=")), false, "must not issue a session cookie");
+    assert.equal(forbiddenCookies.length, 1);
+    assert.match(forbiddenCookies[0], /gitbot_oauth_state=;.*Max-Age=0/);
   } finally {
     await new Promise((r) => mock.server.close(r));
   }
@@ -374,7 +388,9 @@ test("Secure cookie is added when x-forwarded-proto is https", async () => {
       process.cwd(),
       cfg,
     );
-    assert.match(String(startRes.headers["Set-Cookie"]), /; Secure/);
+    const secureCookies = startRes.headers["Set-Cookie"];
+    assert.ok(Array.isArray(secureCookies), "Set-Cookie must be an array");
+    assert.match(secureCookies[0], /; Secure/);
   } finally {
     await new Promise((r) => mock.server.close(r));
   }
@@ -405,7 +421,7 @@ test("repos/open pulls an existing checkout (real git, local remote)", async () 
       process.cwd(),
       cfg,
     );
-    const cookie = cbRes.headers["Set-Cookie"].match(/gitbot_session=([^;]+)/)[1];
+    const cookie = cbRes.headers["Set-Cookie"].find((c) => c.startsWith("gitbot_session=")).match(/gitbot_session=([^;]+)/)[1];
 
     // Pull path: pre-create a real repo with a local remote, then open -> pulled.
     const remote = join(work, "remote.git");
