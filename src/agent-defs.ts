@@ -172,7 +172,16 @@ function readFrontmatter(head: string[]): Frontmatter {
           if (raw === "true" || raw === "false") tools[entry[1]] = raw === "true";
           i = j;
         }
-        if (Object.keys(tools).length) out.tools = tools;
+        if (Object.keys(tools).length) {
+          // Fail-closed policy (GIT-BOTS-SKILLS-4): a read-only agent
+          // (`write: false` and `edit: false`) disables `bash` by default
+          // unless the definition explicitly opts in with `bash: true`
+          // (e.g. a QA agent that must run builds/tests).
+          if (tools.write === false && tools.edit === false && !("bash" in tools)) {
+            tools.bash = false;
+          }
+          out.tools = tools;
+        }
       }
     }
   }

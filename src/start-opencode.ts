@@ -1244,12 +1244,21 @@ async function presetAgent(
     const known = Array.isArray(listed.data) && listed.data.some((a: any) => a?.name === name);
     if (!known) {
       // Once per session: this is a standing condition, not a per-turn event.
+      // Auto-restarting OpenCode here would kill other active sessions sharing
+      // the server, so we warn both in server logs and over SSE (GIT-BOTS-SKILLS-5).
+      const notice =
+        `"${preset.name}" wants temperature ${temperature}, but OpenCode only loads agent/*.md on startup — ` +
+        `this turn runs at the model default. Restart OpenCode to apply it.`;
       if (!warnedPresetAgents.has(preset.id)) {
         warnedPresetAgents.add(preset.id);
-        console.warn(
-          `[preset] "${preset.name}" wants temperature ${temperature}, but OpenCode has not loaded ` +
-          `agent "${name}" yet — this turn runs at the model default. Restart OpenCode to apply it.`,
-        );
+        console.warn(`[preset] ${notice}`);
+        emitEvent(store, "agent_notice", {
+          kind: "restart_required",
+          bot: preset.name,
+          agent: name,
+          temperature,
+          message: notice,
+        });
       }
       return undefined;
     }
@@ -1278,6 +1287,21 @@ export async function getSessionHistory(sdkSessionId: string, directory: string 
     // of every failed attempt. Collapse a run of identical consecutive user
     // messages so the thread does not show "Di hola" twice.
     let lastUserText: string | null = null;
+    // Track the latest failed assistant turn (empty parts + info.error). If a
+    // subsequent failover attempt succeeds, we drop it; if the turn ends with
+    // no assistant output (or the user moves on to a new prompt), we surface
+    // the error in history so the thread never looks silently unanswered (GIT-202).
+    let pendingError: { id?: string; time?: number; message: string } | null = null;
+    const flushPendingError = () => {
+      if (!pendingError) return;
+      history.push({
+        ...(pendingError.id ? { id: pendingError.id } : {}),
+        ...(pendingError.time ? { time: pendingError.time } : {}),
+        role: "assistant",
+        content: [{ type: "text", text: `⚠️ Error del modelo: ${pendingError.message}` }],
+      });
+      pendingError = null;
+    };
     for (const msg of allMsgs) {
       const role = (msg as any).info?.role;
       const parts = (msg as any).parts ?? [];
@@ -1327,10 +1351,14 @@ export async function getSessionHistory(sdkSessionId: string, directory: string 
           if (role === "user") {
             const text = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n\n");
             if (text && text === lastUserText) continue;
+            // A distinct new user prompt means the previous failed turn never
+            // recovered: surface its error before appending the new prompt.
+            flushPendingError();
             lastUserText = text;
           } else {
-            // Any assistant content ends the run; a failed assistant message
-            // has no blocks and leaves the run open on purpose.
+            // Any assistant content ends the run and supersedes any earlier
+            // failed failover attempt in the same turn.
+            pendingError = null;
             lastUserText = null;
           }
           const id = (msg as any).info?.id;
@@ -1343,9 +1371,22 @@ export async function getSessionHistory(sdkSessionId: string, directory: string 
             role,
             content: blocks,
           });
+        } else if (role === "assistant" && (msg as any).info?.error) {
+          const info = (msg as any).info;
+          const errMsg = promptErrorMessage(info.error);
+          if (errMsg && !/^aborted$/i.test(errMsg.trim())) {
+            const t = info.time;
+            const time = t?.updated ?? t?.created ?? undefined;
+            pendingError = {
+              ...(typeof info.id === "string" ? { id: info.id } : {}),
+              ...(typeof time === "number" && time > 0 ? { time } : {}),
+              message: errMsg,
+            };
+          }
         }
       }
     }
+    flushPendingError();
     return history;
   } catch (err: any) {
     console.error("Error loading opencode history:", err.message);

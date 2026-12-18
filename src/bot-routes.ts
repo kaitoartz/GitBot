@@ -23,6 +23,7 @@ import {
   setSetupStatus,
   isBotAgent,
   BOT_AGENTS,
+  listPortableBots,
   type Bot,
 } from "./bot-store";
 import { existsSync, statSync } from "fs";
@@ -39,6 +40,7 @@ import { buildSessionReport, loadHistoricalUsage, isSeeded, liveMessageIdsOf, ge
 import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, upsertProfileGroup, type GroupSource, type RoutingGroup } from "./routing";
 import { getSpentToday, resetModels } from "./routing-ledger";
 import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown, checkModelRegistry, groupRefsByProvider, filterKnownModelRefs, readOpencodeConfigProviders } from "./model-catalog";
+import { getProviderPresets } from "./provider-presets";
 import { listSkills, listSkillRoots } from "./skills";
 import { listAgentDefinitions, readAgentDefinition, isAgentName, removeGitbotAgent, writeGitbotAgent } from "./agent-defs";
 
@@ -189,6 +191,15 @@ export async function handleBotRoutes(
       const baseURL = typeof opts.baseURL === "string" && opts.baseURL ? opts.baseURL : undefined;
       providers.push({ id, ...(label ? { label } : {}), ...(baseURL ? { baseURL } : {}) });
     }
+    jsonOk(res, { providers });
+    return true;
+  }
+
+  // GET /providers/catalog — curated presets to connect a provider that is not
+  // yet in opencode.json (GIT-240): models.dev top ids (1h cache, 2s timeout)
+  // or the embedded offline list. `{ id, label, baseURL?, env? }`; no keys.
+  if (method === "GET" && path === "/providers/catalog") {
+    const providers = await getProviderPresets();
     jsonOk(res, { providers });
     return true;
   }
@@ -609,6 +620,72 @@ export async function handleBotRoutes(
       jsonOk(res, { bot: getBot(bot.id) ?? bot, setupThread });
       return true;
     }
+  }
+
+  // GET /bots/export — bulk export for moving bots between projects (GIT-209).
+  // Same portable allowlist as the single-bot share (ui/app/lib/share.ts):
+  // machine-local state (repoPath, setupStatus, setupThreadId, threads) never
+  // leaves. Optional `?ids=a,b` narrows to those ids.
+  if (method === "GET" && path === "/bots/export") {
+    const wanted = (query.ids ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const all = listPortableBots();
+    const selected = wanted.length ? all.filter((b) => wanted.includes(b.id)) : all;
+    jsonOk(res, { version: 1, bots: selected.map(portableBotPayload) });
+    return true;
+  }
+
+  // POST /bots/import — bulk import of a `/bots/export` bundle (GIT-209).
+  // Fail-closed: every payload is validated first; one bad entry rejects the
+  // whole bundle with 400 and nothing is written. Idempotent by name (case-
+  // insensitive), then by id: `mode: "skip"` (default) leaves existing bots
+  // alone, `overwrite` patches them in place. Machine-local fields are never
+  // imported.
+  if (method === "POST" && path === "/bots/import") {
+    const body = await readJsonBody(req, res);
+    if (body === null) return true;
+    if (body.version !== 1) { jsonError(res, 400, "version must be 1"); return true; }
+    if (!Array.isArray(body.bots) || !body.bots.length) {
+      jsonError(res, 400, "bots must be a non-empty array");
+      return true;
+    }
+    const mode = body.mode === "overwrite" ? "overwrite" : "skip";
+    const parsed: ReturnType<typeof parseBotPayload>[] = [];
+    for (let i = 0; i < body.bots.length; i += 1) {
+      const p = parseBotPayload(body.bots[i]);
+      if (p.error) { jsonError(res, 400, `bots[${i}]: ${p.error}`); return true; }
+      parsed.push(p);
+    }
+
+    const existingByName = new Map(listBots().map((b) => [b.name.toLowerCase(), b]));
+    const existingById = new Map(listBots().map((b) => [b.id, b]));
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    const seenNames = new Set<string>();
+    for (const p of parsed) {
+      const payload = p.bot!;
+      const key = payload.name.toLowerCase();
+      // Duplicate names inside one bundle: the first occurrence wins.
+      if (seenNames.has(key)) { skipped += 1; continue; }
+      seenNames.add(key);
+      const existing = existingByName.get(key);
+      if (!existing) {
+        const bot = createBot(payload as any);
+        existingByName.set(key, bot);
+        existingById.set(bot.id, bot);
+        created += 1;
+        continue;
+      }
+      if (mode === "skip") { skipped += 1; continue; }
+      const clean = cleanBotFields(payload);
+      updateBot(existing.id, { ...(payload as Partial<Bot>), ...clean.patch });
+      updated += 1;
+    }
+    jsonOk(res, { created, updated, skipped });
+    return true;
   }
 
   // POST /bots/import-agent — build a bot out of an OpenCode agent definition.
@@ -1112,6 +1189,93 @@ function normalizeRetry(input: unknown): number | undefined {
  * regex string is kept as-is: the filter simply ignores patterns that fail to
  * compile, so a typo never blocks saving the group.
  */
+/**
+ * Portable payload for bulk export (GIT-209): the same allowlist as the
+ * single-bot share code in ui/app/lib/share.ts, minus machine-local state.
+ * `model` is deliberately left out: a model or routing-group ref points at
+ * this machine's config, not at the bot's definition (§4), so it stays behind.
+ */
+const EXPORT_FIELDS = [
+  "name",
+  "emoji",
+  "description",
+  "instructions",
+  "agent",
+  "setupInstructions",
+  "permissionMode",
+  "allowedTools",
+  "disallowedTools",
+  "skills",
+  "temperature",
+  "tools",
+  "agentSource",
+] as const;
+
+function portableBotPayload(bot: Bot): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of EXPORT_FIELDS) {
+    const v = (bot as any)[k];
+    if (v !== undefined && v !== null && v !== "") out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Validates one import payload and returns a `NewBot`-shaped object, or an
+ * error string. Accepts only portable fields; anything else is dropped.
+ * Required: a non-empty `name`. Shapes match the share parser so an imported
+ * bundle and a shared bot code behave the same.
+ */
+function parseBotPayload(input: unknown): { bot?: Record<string, any>; error?: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "must be an object" };
+  const obj = input as Record<string, unknown>;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return { error: "name is required" };
+  const bot: Record<string, any> = { name };
+  for (const k of ["emoji", "description", "instructions", "setupInstructions", "agentSource"] as const) {
+    if (obj[k] !== undefined) {
+      if (typeof obj[k] !== "string") return { error: `${k} must be a string` };
+      bot[k] = obj[k];
+    }
+  }
+  if (obj.agent !== undefined) {
+    if (!isBotAgent(obj.agent)) return { error: `agent must be one of: ${BOT_AGENTS.join(", ")}` };
+    bot.agent = obj.agent;
+  }
+  if (obj.permissionMode !== undefined) {
+    if (!["ask-permissions", "auto-approve", "plan"].includes(obj.permissionMode as string)) {
+      return { error: "permissionMode must be ask-permissions, auto-approve or plan" };
+    }
+    bot.permissionMode = obj.permissionMode;
+  }
+  for (const k of ["allowedTools", "disallowedTools", "skills"] as const) {
+    if (obj[k] !== undefined) {
+      if (!Array.isArray(obj[k]) || (obj[k] as unknown[]).some((t) => typeof t !== "string")) {
+        return { error: `${k} must be an array of strings` };
+      }
+      bot[k] = (obj[k] as string[]).map((t) => t.trim()).filter(Boolean);
+    }
+  }
+  if (obj.temperature !== undefined) {
+    if (typeof obj.temperature !== "number" || !Number.isFinite(obj.temperature) || obj.temperature < 0 || obj.temperature > 2) {
+      return { error: "temperature must be a number between 0 and 2" };
+    }
+    bot.temperature = obj.temperature;
+  }
+  if (obj.tools !== undefined) {
+    if (!obj.tools || typeof obj.tools !== "object" || Array.isArray(obj.tools)) {
+      return { error: "tools must be an object of tool name to boolean" };
+    }
+    const tools: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(obj.tools as Record<string, unknown>)) {
+      if (typeof v !== "boolean") return { error: `tools.${k} must be true or false` };
+      tools[k] = v;
+    }
+    bot.tools = tools;
+  }
+  return { bot };
+}
+
 function normalizeSource(input: unknown): { source?: GroupSource; error?: string } {
   if (input == null) return {};
   if (typeof input !== "object" || Array.isArray(input)) {

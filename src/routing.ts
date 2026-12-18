@@ -477,12 +477,18 @@ export function classifyError(
   // is overloaded" con modelos sanos en el grupo. Va antes del 401/403 porque
   // un gateway puede envolver la sobrecarga en un 403.
   if (
-    /provider is overloaded|overloaded|server is busy|temporarily unavailable|service unavailable|bad gateway|upstream (?:error|timeout|unavailable)/.test(text)
+    /provider is overloaded|overloaded|server is busy|temporarily unavailable|service unavailable|bad gateway|upstream (?:error|timeout|unavailable)|stream error|fetch failed|socket hang up|econnreset|etimedout|premature close|connection reset|terminated/.test(text)
   ) {
     return "provider";
   }
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return "auth";
+  }
+  // 403 without explicit invalid-key/unauthorized wording is almost always a
+  // per-model/per-route restriction (plan, region, gateway policy): rotating
+  // to the next entry lets healthy models in the group answer (GIT-202).
+  if (status === 403) {
+    return "model";
   }
   // Provider-side breakage (dead endpoint, gateway error, timeout): the model
   // itself is not at fault, so the next provider may still answer. 405 covers
