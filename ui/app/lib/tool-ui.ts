@@ -130,8 +130,18 @@ export function extractChangedFiles(tools: ToolChip[]): string[] {
   const out: string[] = [];
   for (const t of tools) {
     if (t.name !== "Edit" && t.name !== "Write") continue;
-    const raw = t.input as { path?: unknown; filePath?: unknown; file_path?: unknown } | null;
-    const p = raw?.path ?? raw?.filePath ?? raw?.file_path;
+    let p: unknown;
+    if (typeof t.input === "string") {
+      // Live OpenCode tool events carry the formatted label, not the input
+      // object: an Edit/Write label is its file path (Write adds " (N chars)").
+      const label = t.input.trim();
+      if (label && !label.startsWith("{") && !label.startsWith("[")) {
+        p = label.replace(/ \(\d+ chars\)$/, "");
+      }
+    } else {
+      const raw = t.input as { path?: unknown; filePath?: unknown; file_path?: unknown } | null;
+      p = raw?.path ?? raw?.filePath ?? raw?.file_path;
+    }
     if (typeof p === "string" && p && !out.includes(p)) out.push(p);
   }
   return out;

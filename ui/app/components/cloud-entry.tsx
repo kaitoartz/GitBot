@@ -130,7 +130,7 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
     }
   }
 
-  if (!auth) return <div className="cloud-loading" role="status" aria-label="Loading GitBot" />;
+  if (!auth) return <div className="cloud-loading" role="status" aria-label="Loading Gamagitos" />;
   if (!auth.cloudMode) return <>{children}</>;
 
   if (!auth.authenticated) {
@@ -138,11 +138,11 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
       <main className="cloud-gate">
         <section className="cloud-signin" aria-labelledby="cloud-title">
           <LogoMark height={78} />
-          <p className="cloud-eyebrow">GitBot Cloud</p>
+          <p className="cloud-eyebrow">Gamagitos Cloud</p>
           <h1 id="cloud-title">Welcome back, developer.</h1>
           <p className="cloud-copy">Log in to access your cloud workspace.</p>
           {authError && <p className="cloud-error" role="alert">{authError}</p>}
-          <button className="cloud-github-button" type="button" onClick={signIn} disabled={authLoading} aria-label="Sign in to GitBot Cloud with GitHub">
+          <button className="cloud-github-button" type="button" onClick={signIn} disabled={authLoading} aria-label="Sign in to Gamagitos Cloud with GitHub">
             {authLoading ? <span className="cloud-spinner" aria-hidden="true" /> : <IconBrandGithub size={19} aria-hidden="true" />}
             {authLoading ? "Connecting…" : "Sign in with GitHub"}
           </button>

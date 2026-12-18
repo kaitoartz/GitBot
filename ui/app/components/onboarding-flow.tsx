@@ -76,16 +76,16 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
       <div className="ob-stack" ref={bodyRef}>
           <div className={studio ? "ob-pane ob-hero ob-hide" : "ob-pane ob-hero"}>
             <div className="ob-pane-inner">
-          <main className="onboarding" aria-label="Welcome to GitBot">
+          <main className="onboarding" aria-label="Welcome to Gamagitos">
             <LogoMark height={156} />
             <div className="onboarding-intro">
-              <h1>Welcome to GitBot</h1>
+              <h1>Welcome to Gamagitos</h1>
               <p>Turn any job into a bot that runs on your machine.</p>
             </div>
             <div
               className="onboarding-panel"
               aria-roledescription="carousel"
-              aria-label="What GitBot is"
+              aria-label="What Gamagitos is"
             >
               <div
                 className="onboarding-track"

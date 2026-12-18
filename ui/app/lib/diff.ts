@@ -71,8 +71,25 @@ export function parseUnifiedDiff(text: string): FileDiff[] {
   return files.filter((f) => f.hunks.length > 0);
 }
 
-/** Parses only the files whose paths are in `only` (turn-scoped view). */
+/** Unified path form for comparisons: forward slashes, no leading "./". */
+function normalizePath(path: string): string {
+  return path
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/\/{2,}/g, "/");
+}
+
+/**
+ * Parses only the files whose paths are in `only` (turn-scoped view). Tool
+ * inputs may carry absolute paths (OpenCode's filePath) while the diff names
+ * repo-relative paths, so a suffix match bridges the two.
+ */
 export function filterFiles(files: FileDiff[], only: string[]): FileDiff[] {
-  const want = new Set(only);
-  return files.filter((f) => want.has(f.file));
+  const want = only.map(normalizePath).filter(Boolean);
+  if (!want.length) return [];
+  return files.filter((f) => {
+    const file = normalizePath(f.file);
+    return want.some((p) => p === file || p.endsWith(`/${file}`));
+  });
 }

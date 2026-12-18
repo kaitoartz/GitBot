@@ -2,18 +2,40 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  IconAlertTriangle,
+  IconCircleCheck,
   IconDeviceDesktop,
+  IconKey,
   IconMoon,
+  IconPlugConnected,
+  IconRefresh,
   IconRotateClockwise,
   IconSearch,
+  IconShieldLock,
   IconSun,
+  IconTrash,
   IconVolume,
   IconX,
 } from "@tabler/icons-react";
 import { SHORTCUTS, formatShortcut, type ShortcutId } from "../lib/shortcuts";
 import { beep, isMuted, requestNotifyPermission, setMuted } from "../lib/notify-sound";
+import {
+  deleteCloudKeys,
+  getCloudKeys,
+  getProviderCatalog,
+  getProviders,
+  saveCloudKey,
+  type ProviderPreset,
+} from "../lib/api";
+import { setLocale, t, useLocale, type MessageKey } from "../lib/locale";
 
-export type SettingsSection = "general" | "appearance" | "shortcuts" | "notifications" | "models";
+export type SettingsSection =
+  | "general"
+  | "appearance"
+  | "shortcuts"
+  | "notifications"
+  | "models"
+  | "providers";
 
 export type AppearancePrefs = {
   steps: "default" | "verbose";
@@ -80,35 +102,95 @@ export function applyAppearancePrefs(prefs: AppearancePrefs): void {
   } catch {}
 }
 
-const NAV_ITEMS: { id: SettingsSection; label: string; keywords: string }[] = [
-  { id: "general", label: "General", keywords: "general workspace view mode console companion" },
-  { id: "appearance", label: "Appearance", keywords: "appearance theme dark light contrast font size color accent" },
-  { id: "shortcuts", label: "Shortcuts", keywords: "shortcuts keyboard keys ctrl" },
-  { id: "notifications", label: "Notifications", keywords: "notifications sound mute uisfx bell desktop" },
-  { id: "models", label: "Models", keywords: "models providers magpie routing" },
+const NAV_ITEMS: { id: SettingsSection; labelKey: MessageKey; keywords: string }[] = [
+  { id: "general", labelKey: "nav.general", keywords: "general workspace view mode console companion responsive layout idioma language" },
+  { id: "appearance", labelKey: "nav.appearance", keywords: "appearance theme dark light contrast font size color accent apariencia tema" },
+  { id: "shortcuts", labelKey: "nav.shortcuts", keywords: "shortcuts keyboard keys ctrl atajos" },
+  { id: "notifications", labelKey: "nav.notifications", keywords: "notifications sound mute uisfx bell desktop notificaciones sonido" },
+  { id: "models", labelKey: "nav.models", keywords: "models providers magpie routing modelos" },
+  { id: "providers", labelKey: "nav.providers", keywords: "providers api keys byok claves proveedores conecta cloud anthropic openai" },
 ];
 
 export default function SettingsModal({
   open,
   onClose,
-  viewMode,
-  onToggleViewMode,
+  cloudMode = false,
 }: {
   open: boolean;
   onClose: () => void;
-  viewMode?: "console" | "companion";
-  onToggleViewMode?: () => void;
+  /** Cloud BYOK is only available inside a cloud workspace. */
+  cloudMode?: boolean;
 }) {
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [query, setQuery] = useState("");
   const [prefs, setPrefs] = useState<AppearancePrefs>(DEFAULT_APPEARANCE);
   const [muted, setMutedState] = useState(false);
+  const [providers, setProviders] = useState<ProviderPreset[] | null>(null);
+  const [connectedIds, setConnectedIds] = useState<string[]>([]);
+  const [providerKeys, setProviderKeys] = useState<Record<string, string>>({});
+  const [providersError, setProvidersError] = useState<string | null>(null);
+  const [providersNotice, setProvidersNotice] = useState<string | null>(null);
+  const [savingProvider, setSavingProvider] = useState<string | null>(null);
+  const [removingKeys, setRemovingKeys] = useState(false);
+  const [providersReload, setProvidersReload] = useState(0);
+  const [customId, setCustomId] = useState("");
+  const [customBaseURL, setCustomBaseURL] = useState("");
+  const [customKey, setCustomKey] = useState("");
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
 
   useEffect(() => {
     if (!open) return;
     setPrefs(loadAppearancePrefs());
     setMutedState(isMuted());
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !cloudMode || section !== "providers") return;
+    let alive = true;
+    setProvidersError(null);
+    Promise.allSettled([getProviderCatalog(), getProviders(), getCloudKeys()]).then(
+      ([catalogResult, providerResult, keyResult]) => {
+        if (!alive) return;
+        const errors: string[] = [];
+        const catalog =
+          catalogResult.status === "fulfilled" ? catalogResult.value.providers ?? [] : [];
+        if (catalog.length) {
+          setProviders(catalog);
+        } else if (providerResult.status === "fulfilled") {
+          setProviders(
+            providerResult.value.providers.map((p) => ({
+              id: p.id,
+              label: p.label ?? p.id,
+              baseURL: p.baseURL,
+            })),
+          );
+        } else {
+          setProviders((current) => current ?? []);
+          const reason =
+            catalogResult.status === "rejected" ? catalogResult.reason : providerResult.reason;
+          errors.push(
+            reason instanceof Error
+              ? reason.message
+              : tr("providers.errorLoad"),
+          );
+        }
+        if (keyResult.status === "fulfilled") {
+          setConnectedIds(keyResult.value.providers);
+        } else {
+          errors.push(
+            keyResult.reason instanceof Error
+              ? keyResult.reason.message
+              : tr("providers.errorLoadConnected"),
+          );
+        }
+        if (errors.length) setProvidersError(errors.join(" · "));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open, cloudMode, section, providersReload, locale]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,13 +204,19 @@ export default function SettingsModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const navItems = useMemo(
+    () => NAV_ITEMS.filter((item) => item.id !== "providers" || cloudMode),
+    [cloudMode],
+  );
+
   const filteredNav = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
-      (item) => item.label.toLowerCase().includes(q) || item.keywords.includes(q),
+    if (!q) return navItems;
+    return navItems.filter(
+      (item) =>
+        t(locale, item.labelKey).toLowerCase().includes(q) || item.keywords.includes(q),
     );
-  }, [query]);
+  }, [query, navItems, locale]);
 
   if (!open) return null;
 
@@ -159,12 +247,79 @@ export default function SettingsModal({
     }
   }
 
+  async function saveProviderKey(provider: ProviderPreset) {
+    const id = provider.id;
+    const key = (providerKeys[id] ?? "").trim();
+    if (!key || savingProvider || removingKeys) return;
+    setSavingProvider(id);
+    setProvidersError(null);
+    setProvidersNotice(null);
+    // Write-only: drop the typed value from the input as soon as it is sent.
+    setProviderKeys((prev) => ({ ...prev, [id]: "" }));
+    try {
+      const result = await saveCloudKey(id, key);
+      setConnectedIds(result.providers ?? []);
+      setProvidersNotice(`${tr("providers.saved")} ${provider.label ?? id}.`);
+    } catch (error) {
+      setProviderKeys((prev) => ({ ...prev, [id]: key }));
+      setProvidersError(error instanceof Error ? error.message : tr("providers.errorSave"));
+    } finally {
+      setSavingProvider(null);
+    }
+  }
+
+  async function saveCustomProvider() {
+    const id = customId.trim();
+    const key = customKey.trim();
+    if (!id || !key || savingProvider || removingKeys) return;
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id)) {
+      setProvidersError(tr("providers.invalidId"));
+      return;
+    }
+    setSavingProvider("__custom__");
+    setProvidersError(null);
+    setProvidersNotice(null);
+    setCustomKey("");
+    try {
+      // The current write-only endpoint stores the key map; baseURL is kept
+      // in the form for OpenAI-compatible setups and not sent as a secret.
+      const result = await saveCloudKey(id, key);
+      setConnectedIds(result.providers ?? []);
+      setProvidersNotice(`${tr("providers.saved")} ${id}.`);
+    } catch (error) {
+      setCustomKey(key);
+      setProvidersError(error instanceof Error ? error.message : tr("providers.errorSave"));
+    } finally {
+      setSavingProvider(null);
+    }
+  }
+
+  async function removeAllProviderKeys() {
+    if (savingProvider || removingKeys) return;
+    if (!window.confirm("¿Eliminar todas las claves de proveedores conectadas? Esta acción no se puede deshacer.")) {
+      return;
+    }
+    setRemovingKeys(true);
+    setProvidersError(null);
+    setProvidersNotice(null);
+    try {
+      const result = await deleteCloudKeys();
+      setConnectedIds(result.providers ?? []);
+      setProviderKeys({});
+      setProvidersNotice(tr("providers.deleted"));
+    } catch (error) {
+      setProvidersError(error instanceof Error ? error.message : tr("providers.errorDelete"));
+    } finally {
+      setRemovingKeys(false);
+    }
+  }
+
   return (
     <div
       className="gb-settings-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Settings"
+      aria-label={tr("settings.title")}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -177,21 +332,22 @@ export default function SettingsModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search settings"
-              aria-label="Search settings"
+              placeholder={tr("settings.search")}
+              aria-label={tr("settings.search")}
             />
           </div>
 
           <div className="gb-settings-nav-group">
-            <span className="gb-settings-nav-heading">Settings</span>
+            <span className="gb-settings-nav-heading">{tr("settings.heading")}</span>
             {filteredNav.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className={`gb-settings-nav-item${section === item.id ? " is-active" : ""}`}
                 onClick={() => setSection(item.id)}
+                aria-current={section === item.id ? "page" : undefined}
               >
-                {item.label}
+                {tr(item.labelKey)}
               </button>
             ))}
           </div>
@@ -202,8 +358,8 @@ export default function SettingsModal({
             type="button"
             className="gb-settings-close"
             onClick={onClose}
-            aria-label="Close settings"
-            title="Close (Esc)"
+            aria-label={tr("settings.close")}
+            title={tr("settings.close")}
           >
             <IconX size={18} stroke={1.8} />
           </button>
@@ -211,18 +367,18 @@ export default function SettingsModal({
           {section === "appearance" && (
             <div className="gb-settings-pane">
               <header className="gb-settings-header">
-                <h2>Appearance</h2>
-                <p>Configure the agent&apos;s visual theme and display preferences.</p>
+                <h2>{tr("appearance.title")}</h2>
+                <p>{tr("appearance.desc")}</p>
               </header>
 
               <section className="gb-settings-section">
-                <h3>Chat</h3>
+                <h3>{tr("appearance.chat")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <span className="gb-settings-row-label">Conversation steps</span>
+                      <span className="gb-settings-row-label">{tr("appearance.steps")}</span>
                       <span className="gb-settings-row-desc">
-                        Choose how much detail is shown during a conversation.
+                        {tr("appearance.stepsDesc")}
                       </span>
                     </div>
                     <div className="gb-segmented">
@@ -231,14 +387,14 @@ export default function SettingsModal({
                         className={prefs.steps === "default" ? "is-active" : ""}
                         onClick={() => updatePref("steps", "default")}
                       >
-                        Default
+                        {tr("appearance.default")}
                       </button>
                       <button
                         type="button"
                         className={prefs.steps === "verbose" ? "is-active" : ""}
                         onClick={() => updatePref("steps", "verbose")}
                       >
-                        Verbose
+                        {tr("appearance.verbose")}
                       </button>
                     </div>
                   </div>
@@ -246,10 +402,10 @@ export default function SettingsModal({
               </section>
 
               <section className="gb-settings-section">
-                <h3>Appearance</h3>
+                <h3>{tr("appearance.section")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Theme</span>
+                    <span className="gb-settings-row-label">{tr("appearance.theme")}</span>
                     <div className="gb-segmented gb-segmented--icons">
                       <button
                         type="button"
@@ -282,27 +438,27 @@ export default function SettingsModal({
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Contrast</span>
+                    <span className="gb-settings-row-label">{tr("appearance.contrast")}</span>
                     <div className="gb-segmented">
                       <button
                         type="button"
                         className={prefs.contrast === "default" ? "is-active" : ""}
                         onClick={() => updatePref("contrast", "default")}
                       >
-                        Default
+                        {tr("appearance.default")}
                       </button>
                       <button
                         type="button"
                         className={prefs.contrast === "strong" ? "is-active" : ""}
                         onClick={() => updatePref("contrast", "strong")}
                       >
-                        Strong
+                        {tr("appearance.strong")}
                       </button>
                     </div>
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Font</span>
+                    <span className="gb-settings-row-label">{tr("appearance.font")}</span>
                     <select
                       className="gb-settings-select"
                       value={prefs.font}
@@ -317,7 +473,7 @@ export default function SettingsModal({
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Font size</span>
+                    <span className="gb-settings-row-label">{tr("appearance.fontSize")}</span>
                     <select
                       className="gb-settings-select"
                       value={prefs.fontSize}
@@ -334,26 +490,26 @@ export default function SettingsModal({
               </section>
 
               <section className="gb-settings-section">
-                <h3>Dark Theme</h3>
+                <h3>{tr("appearance.darkTheme")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Preset</span>
+                    <span className="gb-settings-row-label">{tr("appearance.preset")}</span>
                     <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                       <button
                         type="button"
                         className="gb-settings-icon-btn"
                         onClick={resetColors}
-                        title="Reset theme colors"
-                        aria-label="Reset theme colors"
+                        title={tr("appearance.reset")}
+                        aria-label={tr("appearance.reset")}
                       >
                         <IconRotateClockwise size={14} stroke={1.8} />
                       </button>
-                      <span className="gb-settings-pill-static">Default Dark</span>
+                      <span className="gb-settings-pill-static">{tr("appearance.defaultDark")}</span>
                     </div>
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Background</span>
+                    <span className="gb-settings-row-label">{tr("appearance.background")}</span>
                     <label className="gb-color-pill">
                       <input
                         type="color"
@@ -365,7 +521,7 @@ export default function SettingsModal({
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Foreground</span>
+                    <span className="gb-settings-row-label">{tr("appearance.foreground")}</span>
                     <label className="gb-color-pill">
                       <input
                         type="color"
@@ -377,7 +533,7 @@ export default function SettingsModal({
                   </div>
 
                   <div className="gb-settings-row">
-                    <span className="gb-settings-row-label">Accent</span>
+                    <span className="gb-settings-row-label">{tr("appearance.accent")}</span>
                     <label className="gb-color-pill">
                       <input
                         type="color"
@@ -395,38 +551,53 @@ export default function SettingsModal({
           {section === "general" && (
             <div className="gb-settings-pane">
               <header className="gb-settings-header">
-                <h2>General</h2>
-                <p>Core workspace layout and agent defaults.</p>
+                <h2>{tr("general.title")}</h2>
+                <p>{tr("general.desc")}</p>
               </header>
 
               <section className="gb-settings-section">
-                <h3>Workspace</h3>
+                <h3>{tr("general.workspace")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <span className="gb-settings-row-label">Layout mode</span>
+                      <span className="gb-settings-row-label">{tr("general.layout")}</span>
                       <span className="gb-settings-row-desc">
-                        Switch between full Console sidebars and focused Companion chat.
+                        {tr("general.layoutDesc")}
                       </span>
                     </div>
-                    {onToggleViewMode ? (
-                      <div className="gb-segmented">
-                        <button
-                          type="button"
-                          className={viewMode !== "companion" ? "is-active" : ""}
-                          onClick={() => viewMode === "companion" && onToggleViewMode()}
-                        >
-                          Console
-                        </button>
-                        <button
-                          type="button"
-                          className={viewMode === "companion" ? "is-active" : ""}
-                          onClick={() => viewMode !== "companion" && onToggleViewMode()}
-                        >
-                          Companion
-                        </button>
-                      </div>
-                    ) : null}
+                    <span className="gb-settings-pill-static">{tr("general.automatic")}</span>
+                  </div>
+                </div>
+              </section>
+
+              <section className="gb-settings-section">
+                <h3>{tr("general.language")}</h3>
+                <div className="gb-settings-card">
+                  <div className="gb-settings-row">
+                    <div className="gb-settings-row-copy">
+                      <span className="gb-settings-row-label">{tr("general.language")}</span>
+                      <span className="gb-settings-row-desc">{tr("general.languageDesc")}</span>
+                    </div>
+                    <div className="gb-segmented" role="radiogroup" aria-label={tr("general.language")}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={locale === "es"}
+                        className={locale === "es" ? "is-active" : ""}
+                        onClick={() => setLocale("es")}
+                      >
+                        {tr("language.es")}
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={locale === "en"}
+                        className={locale === "en" ? "is-active" : ""}
+                        onClick={() => setLocale("en")}
+                      >
+                        {tr("language.en")}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -436,18 +607,18 @@ export default function SettingsModal({
           {section === "notifications" && (
             <div className="gb-settings-pane">
               <header className="gb-settings-header">
-                <h2>Notifications</h2>
-                <p>Audio feedback powered by uisfx and desktop alerts.</p>
+                <h2>{tr("notifications.title")}</h2>
+                <p>{tr("notifications.desc")}</p>
               </header>
 
               <section className="gb-settings-section">
-                <h3>Sound &amp; Alerts</h3>
+                <h3>{tr("notifications.section")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <span className="gb-settings-row-label">Sound effects</span>
+                      <span className="gb-settings-row-label">{tr("notifications.sound")}</span>
                       <span className="gb-settings-row-desc">
-                        Play subtle audio cues when a turn finishes or needs approval.
+                        {tr("notifications.soundDesc")}
                       </span>
                     </div>
                     <button
@@ -463,8 +634,8 @@ export default function SettingsModal({
 
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <span className="gb-settings-row-label">Test sound</span>
-                      <span className="gb-settings-row-desc">Preview the uisfx minimal pack cue.</span>
+                      <span className="gb-settings-row-label">{tr("notifications.test")}</span>
+                      <span className="gb-settings-row-desc">{tr("notifications.testDesc")}</span>
                     </div>
                     <button
                       type="button"
@@ -472,7 +643,7 @@ export default function SettingsModal({
                       onClick={() => beep("done")}
                     >
                       <IconVolume size={14} stroke={1.8} />
-                      Play
+                      {tr("notifications.play")}
                     </button>
                   </div>
                 </div>
@@ -483,8 +654,8 @@ export default function SettingsModal({
           {section === "shortcuts" && (
             <div className="gb-settings-pane">
               <header className="gb-settings-header">
-                <h2>Shortcuts</h2>
-                <p>Keyboard shortcuts active across GitBot.</p>
+                <h2>{tr("shortcuts.title")}</h2>
+                <p>{tr("shortcuts.desc")}</p>
               </header>
 
               <section className="gb-settings-section">
@@ -503,22 +674,265 @@ export default function SettingsModal({
           {section === "models" && (
             <div className="gb-settings-pane">
               <header className="gb-settings-header">
-                <h2>Models</h2>
-                <p>Local provider icons and Magpie routing groups are active.</p>
+                <h2>{tr("models.title")}</h2>
+                <p>{tr("models.desc")}</p>
               </header>
 
               <section className="gb-settings-section">
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <span className="gb-settings-row-label">Provider icons</span>
+                      <span className="gb-settings-row-label">{tr("models.icons")}</span>
                       <span className="gb-settings-row-desc">
-                        Cached locally in /providers/ for instant offline rendering.
+                        {tr("models.iconsDesc")}
                       </span>
                     </div>
-                    <span className="gb-settings-pill-static">16 cached</span>
+                    <span className="gb-settings-pill-static">{tr("models.cached")}</span>
                   </div>
                 </div>
+              </section>
+            </div>
+          )}
+
+          {section === "providers" && cloudMode && (
+            <div className="gb-settings-pane">
+              <header className="gb-settings-header">
+                <h2>{tr("providers.title")}</h2>
+                <p>{tr("providers.desc")}</p>
+              </header>
+
+              <section className="gb-settings-section gb-providers-section">
+                <div className="gb-providers-title-row">
+                  <div>
+                    <h3>{tr("providers.connect")}</h3>
+                    <p className="gb-providers-hint">
+                      <IconShieldLock size={13} stroke={1.9} aria-hidden="true" />
+                      {tr("providers.hint")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="gb-settings-icon-btn"
+                    onClick={() => setProvidersReload((n) => n + 1)}
+                    aria-label={tr("providers.reload")}
+                    title={tr("providers.reload")}
+                    disabled={savingProvider !== null || removingKeys}
+                  >
+                    <IconRefresh size={14} stroke={1.8} aria-hidden="true" />
+                  </button>
+                </div>
+
+                {providersError && (
+                  <p className="gb-providers-alert" role="alert">
+                    <IconAlertTriangle size={14} stroke={1.9} aria-hidden="true" />
+                    {providersError}
+                  </p>
+                )}
+                {providersNotice && (
+                  <p className="gb-providers-notice" role="status">
+                    <IconCircleCheck size={14} stroke={2} aria-hidden="true" />
+                    {providersNotice}
+                  </p>
+                )}
+
+                {providers === null ? (
+                  <div className="gb-settings-card">
+                    <div className="gb-settings-row">
+                      <span className="gb-settings-row-desc" role="status">{tr("providers.loading")}</span>
+                    </div>
+                  </div>
+                ) : providers.length === 0 ? (
+                  <div className="gb-settings-card">
+                    <div className="gb-settings-row">
+                      <span className="gb-settings-row-desc">{tr("providers.empty")}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="gb-providers-grid">
+                    {providers.map((provider) => {
+                      const id = provider.id;
+                      const label = provider.label ?? id;
+                      const connected = connectedIds.includes(id);
+                      const inputId = `provider-key-${id}`;
+                      const saving = savingProvider === id;
+                      const value = providerKeys[id] ?? "";
+                      const disabled = savingProvider !== null || removingKeys;
+                      return (
+                        <article
+                          key={id}
+                          className={`gb-settings-card gb-provider-card${connected ? " is-connected" : ""}`}
+                          aria-label={label}
+                        >
+                          <div className="gb-settings-row gb-provider-head">
+                            <div className="gb-provider-identity">
+                              <span className="gb-provider-icon" aria-hidden="true">
+                                <IconKey size={16} stroke={1.8} />
+                              </span>
+                              <div className="gb-settings-row-copy">
+                                <span className="gb-settings-row-label">{label}</span>
+                                <span className="gb-settings-row-desc">{id}</span>
+                              </div>
+                            </div>
+                            {connected && (
+                              <span className="gb-provider-badge">
+                                <IconCircleCheck size={13} stroke={2} aria-hidden="true" />
+                                {tr("providers.connected")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="gb-provider-form">
+                            <label className="gb-provider-label" htmlFor={inputId}>
+                              {tr("providers.apiKey")}
+                            </label>
+                            <div className="gb-provider-controls">
+                              <input
+                                id={inputId}
+                                className="gb-provider-input"
+                                type="password"
+                                autoComplete="new-password"
+                                autoCapitalize="off"
+                                spellCheck={false}
+                                placeholder={
+                                  connected
+                                    ? tr("providers.replace")
+                                    : tr("providers.placeholder")
+                                }
+                                value={value}
+                                onChange={(event) =>
+                                  setProviderKeys((prev) => ({ ...prev, [id]: event.target.value }))
+                                }
+                                disabled={disabled}
+                                aria-label={`${tr("providers.apiKey")} · ${label}`}
+                              />
+                              <button
+                                type="button"
+                                className="gb-provider-save"
+                                onClick={() => void saveProviderKey(provider)}
+                                disabled={disabled || !value.trim()}
+                              >
+                                <IconPlugConnected size={14} stroke={1.9} aria-hidden="true" />
+                                {saving ? tr("providers.saving") : tr("providers.save")}
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <article
+                  className={`gb-settings-card gb-provider-card gb-provider-custom${
+                    connectedIds.includes(customId.trim()) ? " is-connected" : ""
+                  }`}
+                  aria-label={tr("providers.custom")}
+                >
+                  <div className="gb-settings-row gb-provider-head">
+                    <div className="gb-provider-identity">
+                      <span className="gb-provider-icon" aria-hidden="true">
+                        <IconPlugConnected size={16} stroke={1.8} />
+                      </span>
+                      <div className="gb-settings-row-copy">
+                        <span className="gb-settings-row-label">{tr("providers.custom")}</span>
+                        <span className="gb-settings-row-desc">
+                          {tr("providers.customDesc")}
+                        </span>
+                      </div>
+                    </div>
+                    {connectedIds.includes(customId.trim()) && (
+                      <span className="gb-provider-badge">
+                        <IconCircleCheck size={13} stroke={2} aria-hidden="true" />
+                        {tr("providers.connected")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="gb-provider-form">
+                    <div className="gb-provider-custom-grid">
+                      <div>
+                        <label className="gb-provider-label" htmlFor="provider-custom-id">
+                          {tr("providers.customId")}
+                        </label>
+                        <input
+                          id="provider-custom-id"
+                          className="gb-provider-input"
+                          value={customId}
+                          onChange={(event) => setCustomId(event.target.value)}
+                          placeholder="ollama"
+                          disabled={savingProvider !== null || removingKeys}
+                        />
+                      </div>
+                      <div>
+                        <label className="gb-provider-label" htmlFor="provider-custom-base">
+                          {tr("providers.customBase")}
+                        </label>
+                        <input
+                          id="provider-custom-base"
+                          className="gb-provider-input"
+                          value={customBaseURL}
+                          onChange={(event) => setCustomBaseURL(event.target.value)}
+                          placeholder="http://localhost:11434/v1"
+                          disabled={savingProvider !== null || removingKeys}
+                        />
+                      </div>
+                    </div>
+                    <label className="gb-provider-label" htmlFor="provider-custom-key">
+                      {tr("providers.customKey")}
+                    </label>
+                    <div className="gb-provider-controls">
+                      <input
+                        id="provider-custom-key"
+                        className="gb-provider-input"
+                        type="password"
+                        autoComplete="new-password"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        placeholder={tr("providers.placeholder")}
+                        value={customKey}
+                        onChange={(event) => setCustomKey(event.target.value)}
+                        disabled={savingProvider !== null || removingKeys}
+                        aria-label={`${tr("providers.customKey")} · ${tr("providers.custom")}`}
+                      />
+                      <button
+                        type="button"
+                        className="gb-provider-save"
+                        onClick={() => void saveCustomProvider()}
+                        disabled={
+                          savingProvider !== null ||
+                          removingKeys ||
+                          !customId.trim() ||
+                          !customKey.trim()
+                        }
+                      >
+                        <IconPlugConnected size={14} stroke={1.9} aria-hidden="true" />
+                        {savingProvider === "__custom__" ? tr("providers.saving") : tr("providers.save")}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+
+                {connectedIds.length > 0 && (
+                  <div className="gb-settings-card gb-providers-connected">
+                    <div className="gb-settings-row">
+                      <div className="gb-settings-row-copy">
+                        <span className="gb-settings-row-label">{tr("providers.connectedTitle")}</span>
+                        <span className="gb-provider-ids" aria-label={tr("providers.connectedTitle")}>
+                          {connectedIds.map((id) => (
+                            <code key={id}>{id}</code>
+                          ))}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="gb-provider-danger"
+                        onClick={() => void removeAllProviderKeys()}
+                        disabled={savingProvider !== null || removingKeys}
+                      >
+                        <IconTrash size={14} stroke={1.9} aria-hidden="true" />
+                        {removingKeys ? tr("providers.deleting") : tr("providers.delete")}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </section>
             </div>
           )}

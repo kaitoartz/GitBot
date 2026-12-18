@@ -215,6 +215,38 @@ function msgTimeLabel(ms: number): string {
 const APPROVE_MESSAGE_RE =
   /^\s*(?:approve\s*all|allow\s*all|approve|allow|aprueba\s*todo|aprobar\s*todo|aprueba|aprobar|s[ií]|yes|ok)[.!\s]*$/i;
 
+// A resumed thread after an abort gets its old context prepended to the new
+// user prompt by the server. The context is already shown as its own handoff
+// assistant message, so the user bubble should keep only what the user typed.
+const HANDOFF_PREFIX =
+  "CONTEXTO DE LA SESIÓN ANTERIOR (abortada por el usuario; el thread sigue siendo el mismo):";
+const HANDOFF_SEP = "\n\n---\n\n";
+
+function handoffSummaries(messages: HistoryMsg[]): string[] {
+  const out: string[] = [];
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    for (const b of m.content ?? []) {
+      if (b.type !== "text" || !b.text) continue;
+      if (!b.text.startsWith("Historial de la sesión anterior (")) continue;
+      const idx = b.text.indexOf("\n\n");
+      if (idx >= 0) out.push(b.text.slice(idx + 2));
+    }
+  }
+  return out;
+}
+
+function stripHandoffContext(text: string, summaries: string[]): string {
+  if (!text.startsWith(HANDOFF_PREFIX)) return text;
+  for (const summary of summaries) {
+    const head = `${HANDOFF_PREFIX}\n\n${summary}${HANDOFF_SEP}`;
+    if (text.startsWith(head)) return text.slice(head.length);
+  }
+  const rest = text.slice(HANDOFF_PREFIX.length).replace(/^\s+/, "");
+  const idx = rest.indexOf(HANDOFF_SEP);
+  return idx >= 0 ? rest.slice(idx + HANDOFF_SEP.length) : text;
+}
+
 // History blocks → ordered segments. Non-text, non-tool blocks are
 // skipped, and so is the harness-injected context dump (e.g.
 // <recommended_plugins>) that the agent prepends when a session starts —
@@ -595,10 +627,10 @@ function SetupIntro({
           : failed
             ? "Review what stopped below, then try setup again when the blocker is resolved."
             : awaitingInput
-              ? "Answer the setup question below so GitBot can continue verification."
+              ? "Answer the setup question below so Gamagitos can continue verification."
               : running
-                ? "GitBot is checking and preparing this machine. Normal conversations will unlock automatically when verification finishes."
-                : "GitBot will prepare this machine once. Normal conversations unlock automatically after it verifies the requirements."}
+                ? "Gamagitos is checking and preparing this machine. Normal conversations will unlock automatically when verification finishes."
+                : "Gamagitos will prepare this machine once. Normal conversations unlock automatically after it verifies the requirements."}
       </p>
       <details className="setup-requirements">
         <summary>Setup requirements</summary>
@@ -1061,8 +1093,14 @@ export default function Chat({
         );
     };
     const out: Msg[] = [];
+    const summaries = handoffSummaries(messages);
     messages.forEach((m) => {
       const { role, segs, attachments } = flatten(m.role, m.content);
+      if (role === "user") {
+        for (const s of segs) {
+          if (s.kind === "text") s.text = stripHandoffContext(s.text, summaries);
+        }
+      }
       if (segs.length === 0 && attachments.length === 0) return;
       const prev = out[out.length - 1];
       const target =
@@ -1941,6 +1979,7 @@ export default function Chat({
   // active entry so the badge, capabilities and reasoning menu agree with what
   // the server will actually call.
   const routingGroupId = botModel?.startsWith("group:") ? botModel.slice("group:".length) : null;
+  const routingModelKey = routingGroupId ? `${routingGroupId}:${botModel}` : botModel ?? "";
   const routingGroup = routingGroupId
     ? routingGroups.find((group) => group.id === routingGroupId)
     : undefined;
@@ -1950,10 +1989,7 @@ export default function Chat({
   const activeModel = routingGroup ? routingGroup.models[safeRoutingIndex] : botModel;
 
   useEffect(() => {
-    if (!routingGroupId) {
-      setRoutingGroups([]);
-      return;
-    }
+    if (!routingGroupId) return;
     let cancelled = false;
     getRoutingGroups().then(
       ({ groups }) => {
@@ -1964,7 +2000,7 @@ export default function Chat({
     return () => {
       cancelled = true;
     };
-  }, [routingGroupId]);
+  }, [routingModelKey, thread?.id]);
 
   useEffect(() => {
     // Mirror the server's groupStartIndex: a thread's saved index only counts
@@ -2863,7 +2899,7 @@ export default function Chat({
           <div className="setup-resume-card" role="status">
             <span>
               <b>Setup in progress</b>
-              <small>GitBot is preparing and verifying this machine.</small>
+              <small>Gamagitos is preparing and verifying this machine.</small>
             </span>
             <button
               type="button"
@@ -2885,7 +2921,7 @@ export default function Chat({
                 {setup.paused
                   ? "Resume setup to unlock conversations."
                   : autoSend
-                    ? "GitBot is preparing the setup run."
+                    ? "Gamagitos is preparing the setup run."
                     : "Continue setup to finish verification and unlock conversations."}
               </small>
             </span>

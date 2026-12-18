@@ -6,6 +6,7 @@ import {
   IconArrowUp,
   IconPlus,
   IconRefresh,
+  IconRoute,
   IconTrash,
 } from "@tabler/icons-react";
 import { CloseButton } from "./panel-controls";
@@ -52,7 +53,16 @@ export default function RoutingGroupEditor({
   // Dynamic mode: the server pulls models[] from the provider's live catalog
   // on save, refresh, and at startup. The editor hides the manual list then.
   const [dynamic, setDynamic] = useState<boolean>(!!group?.source);
-  const [srcProvider, setSrcProvider] = useState<string>(group?.source?.provider ?? "magpie");
+  const [srcProvider, setSrcProvider] = useState<string>(() => {
+    if (group?.source?.provider) return group.source.provider;
+    const first = group?.models?.[0];
+    if (first && !first.startsWith("group:")) {
+      const slash = first.indexOf("/");
+      if (slash > 0) return first.slice(0, slash);
+    }
+    return "magpie";
+  });
+  const catalogProvider = srcProvider.trim() || "magpie";
   const [srcLanes, setSrcLanes] = useState<string[]>(group?.source?.subProviders ?? []);
   const [lanes, setLanes] = useState<CatalogSubProvider[]>([]);
   const [srcInclude, setSrcInclude] = useState<string>(group?.source?.include ?? "");
@@ -68,7 +78,9 @@ export default function RoutingGroupEditor({
 
   useEffect(() => {
     let alive = true;
-    getModelCatalog("magpie").then(
+    setCatalog([]);
+    setCatalogError(null);
+    getModelCatalog(catalogProvider).then(
       (res) => {
         if (!alive) return;
         setCatalog(res.models);
@@ -81,7 +93,7 @@ export default function RoutingGroupEditor({
         setCatalogError(err instanceof Error ? err.message : "Catalog unavailable");
       },
     );
-    getCatalogSubProviders("magpie").then(
+    getCatalogSubProviders(catalogProvider).then(
       (res) => {
         if (alive) setLanes(res.subProviders.filter((l) => l.id !== "(root)"));
       },
@@ -93,7 +105,7 @@ export default function RoutingGroupEditor({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [catalogProvider]);
 
   // Mirrors the server's filters so the editor can say "→ 12 models" before
   // saving, instead of the user discovering the count after a round trip.
@@ -129,9 +141,9 @@ export default function RoutingGroupEditor({
   function addRef(ref: string) {
     let clean = ref.trim();
     if (!clean) return;
-    // A typed id without a provider segment ("glm-5.3") gets the default
+    // A typed id without a provider segment ("glm-5.3") gets the configured
     // provider, so the common slip does not have to be redone by hand.
-    if (!clean.includes("/") && !clean.startsWith("group:")) clean = `magpie/${clean}`;
+    if (!clean.includes("/") && !clean.startsWith("group:")) clean = `${catalogProvider}/${clean}`;
     if (models.includes(clean)) {
       setError(`${clean} is already in this group`);
       return;
@@ -344,312 +356,390 @@ export default function RoutingGroupEditor({
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <div className="modal routing-modal" role="dialog" aria-modal="true" aria-label="Routing group">
-        <div className="modal-head">
-          <h2>{group ? "Edit routing group" : "New routing group"}</h2>
+      <div
+        className="modal routing-modal gb-routing-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Routing group"
+      >
+        <div className="modal-head routing-modal-head">
+          <div className="routing-modal-title">
+            <span className="routing-eyebrow">
+              <IconRoute size={13} stroke={1.9} aria-hidden="true" /> Routing
+            </span>
+            <h2>{group ? "Edit routing group" : "New routing group"}</h2>
+          </div>
           <CloseButton disabled={busy} onClick={onClose} />
         </div>
 
-        <div className="field">
-          <label>Name</label>
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Cheap fallbacks"
-            aria-label="Routing group name"
-          />
-        </div>
-
-        <div className="field">
-          <label>When a model runs out</label>
-          <select
-            value={onError}
-            onChange={(event) => setOnError(event.target.value === "fail" ? "fail" : "rotate")}
-          >
-            <option value="rotate">Move to the next model</option>
-            <option value="fail">Stop the turn</option>
-          </select>
-        </div>
-
-        <div className="field routing-dynamic">
-          <label className="routing-dynamic-toggle">
-            <input
-              type="checkbox"
-              checked={dynamic}
-              onChange={(event) => setDynamic(event.target.checked)}
-              disabled={busy}
-              aria-label="Pull models from the provider catalog"
-            />
-            Pull models from the provider catalog (dynamic)
-          </label>
-          {dynamic && (
-            <div className="routing-dynamic-fields">
-              <p className="routing-dynamic-hint">
-                The server pulls the model list from the provider&rsquo;s live
-                /v1/models on save, on refresh, and at startup — so the group
-                never holds stale ids.
-              </p>
-              <div className="routing-add-row">
-                <label className="routing-dynamic-mini">Provider</label>
+        <div className="routing-pane">
+          <section className="routing-card">
+            <header className="routing-card-head">
+              <h3>General</h3>
+              <p>Name the group and decide what happens when a model runs out.</p>
+            </header>
+            <div className="routing-card-body">
+              <div className="routing-field">
+                <label htmlFor="routing-name">Name</label>
                 <input
-                  value={srcProvider}
-                  onChange={(event) => setSrcProvider(event.target.value)}
-                  placeholder="magpie"
-                  aria-label="Catalog provider"
-                  disabled={busy}
+                  id="routing-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Cheap fallbacks"
+                  aria-label="Routing group name"
                 />
               </div>
-              <div className="routing-add-row">
-                <label className="routing-dynamic-mini">Include (regex)</label>
-                <input
-                  value={srcInclude}
-                  onChange={(event) => setSrcInclude(event.target.value)}
-                  placeholder="^auto/"
-                  aria-label="Include filter regex"
-                  disabled={busy}
-                />
-                <label className="routing-dynamic-mini">Exclude (regex)</label>
-                <input
-                  value={srcExclude}
-                  onChange={(event) => setSrcExclude(event.target.value)}
-                  placeholder="pre-mock_"
-                  aria-label="Exclude filter regex"
-                  disabled={busy}
-                />
-              </div>
-              {lanes.length > 0 && (
-                <div className="routing-lanes">
-                  <p className="routing-dynamic-hint">
-                    Gateway lanes — leave empty to use every model. Pick one or
-                    two to keep the group small and same-family.
-                  </p>
-                  <div className="routing-lane-chips">
-                    {lanes.map((lane) => {
-                      const on = srcLanes.includes(lane.id);
-                      return (
-                        <button
-                          key={lane.id}
-                          type="button"
-                          className={`routing-lane-chip${on ? " is-on" : ""}`}
-                          disabled={busy}
-                          aria-pressed={on}
-                          title={lane.sample.join(", ")}
-                          onClick={() => toggleLane(lane.id)}
-                        >
-                          {lane.id}
-                          <small>
-                            {lane.total}
-                            {lane.free > 0 ? ` · ${lane.free} free` : ""}
-                          </small>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className="routing-add-row">
-                <label className="routing-dynamic-mini">
-                  <input
-                    type="checkbox"
-                    checked={srcOnlyFree}
-                    onChange={(event) => setSrcOnlyFree(event.target.checked)}
-                    disabled={busy}
-                  />{" "}
-                  Only free models
-                </label>
-                {group?.sourceStatus && (                  <span className="routing-dynamic-status">
-                    {group.sourceStatus.error ? (
-                      <>last refresh failed: {group.sourceStatus.error}</>
-                    ) : (
-                      <>
-                        {group.sourceStatus.count} models
-                        {group.sourceStatus.skipped
-                          ? ` · ${group.sourceStatus.skipped} dropped (not in OpenCode)`
-                          : ""}{" "}
-                        · refreshed {new Date(group.sourceStatus.at).toLocaleTimeString()}
-                      </>
-                    )}
-                  </span>
-                )}
-                {group && (
+
+              <div className="routing-field">
+                <span className="routing-field-label">When a model runs out</span>
+                <div className="routing-segmented" role="radiogroup" aria-label="When a model runs out">
                   <button
                     type="button"
-                    className="btn-secondary"
+                    role="radio"
+                    aria-checked={onError === "rotate"}
+                    className={onError === "rotate" ? "is-active" : ""}
                     disabled={busy}
-                    onClick={refreshNow}
+                    onClick={() => setOnError("rotate")}
                   >
-                    <IconRefresh size={15} /> Refresh now
+                    Move to the next model
                   </button>
-                )}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={onError === "fail"}
+                    className={onError === "fail" ? "is-active" : ""}
+                    disabled={busy}
+                    onClick={() => setOnError("fail")}
+                  >
+                    Stop the turn
+                  </button>
+                </div>
               </div>
             </div>
-          )}
-        </div>
+          </section>
 
-        {dynamic ? (
-          <div className="field">
-            <label>
-              Current snapshot
-              <span className="hint">{models.length} models from last refresh</span>
-            </label>
-            <p className="routing-empty">
-              {models.length
-                ? `${models.length} models pulled from the catalog. Save to re-sync, or uncheck the box to edit the list by hand.`
-                : "No snapshot yet. Save to pull the list from the catalog."}
-            </p>
-            {catalog.length > 0 && (
-              <small
-                className={
-                  dynamicPreview.count === 0 ? "field-warn" : "routing-dynamic-status"
-                }
-              >
-                Current filters match {dynamicPreview.count} of {catalog.length} live
-                models
-                {dynamicPreview.unknown > 0
-                  ? ` · ${dynamicPreview.unknown} not in OpenCode's registry will be dropped`
-                  : ""}
-                .
-              </small>
-            )}
-          </div>
-        ) : (
-          <div className="field">
-            <label>
-              Models
-              <span className="hint">order is failover order</span>
-            </label>
-            {deadRefs.size > 0 && (
-              <small className="field-warn">
-                {deadRefs.size} saved {deadRefs.size === 1 ? "model is" : "models are"} not
-                in OpenCode&rsquo;s registry: turns on {deadRefs.size === 1 ? "it" : "them"} fail
-                with <code>Model not found</code>. Remove or replace before the next
-                failure.
-              </small>
-            )}
-            {models.length === 0 ? (
-              <p className="routing-empty">No models yet. Add one from the catalog below.</p>
-            ) : (
-              <div className="routing-model-list">
-                {models.map((ref, index) => {
-                  const spent = group?.spentToday?.[ref] ?? 0;
-                  const vision = catalog.find((m) => m.ref === ref)?.image;
-                  return (
-                    <div className="routing-model-row" key={ref}>
-                      <span className="routing-model-order">{index + 1}</span>
-                      <div className="routing-model-main">
-                        <code>{ref}</code>
-                        <small>
-                          {deadRefs.has(ref) ? "⚠ not in OpenCode · " : ""}
-                          {vision ? "vision · " : ""}
-                          {spent > 0 ? `${spent.toLocaleString()} tokens today` : "not used today"}
-                          {budgets[ref] ? ` · budget ${Number(budgets[ref]).toLocaleString()}` : ""}
-                        </small>
-                      </div>
-                      <input
-                        className="routing-model-budget"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={budgets[ref] ?? ""}
-                        placeholder="budget"
-                        title="Daily token budget (optional)"
-                        aria-label={`Daily token budget for ${ref}`}
-                        onChange={(event) => setBudget(ref, event.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Move up"
-                        disabled={busy || index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <IconArrowUp size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Move down"
-                        disabled={busy || index === models.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <IconArrowDown size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Remove"
-                        disabled={busy}
-                        onClick={() => remove(ref)}
-                      >
-                        <IconTrash size={15} />
-                      </button>
-                    </div>
-                  );
-                })}
+          <section className={`routing-card routing-dynamic${dynamic ? " is-active" : ""}`}>
+            <div className="routing-card-head routing-toggle-head">
+              <div>
+                <h3>Dynamic catalog</h3>
+                <p>
+                  The server pulls the model list from the provider&rsquo;s live /v1/models on
+                  save, on refresh, and at startup — so the group never holds stale ids.
+                </p>
               </div>
-            )}
-          </div>
-        )}
-
-        {!dynamic && (
-          <div className="routing-add">
-            <p className="routing-add-title">
-              Add a model
-              <span>{sourceLabel}</span>
-            </p>
-            <div className="routing-add-row">
-              <ModelCombobox
-                value={filter}
-                onChange={setFilter}
-                onPick={(ref) => {
-                  addRef(ref);
-                  setFilter("");
-                }}
-                placeholder="Search the live catalog, or type provider/model"
-                ariaLabel="Add model to the group"
-              />
               <button
                 type="button"
-                className="btn-secondary"
-                disabled={busy || !filter.trim()}
-                onClick={() => {
-                  addRef(filter);
-                  setFilter("");
-                }}
+                role="switch"
+                aria-checked={dynamic}
+                aria-label="Pull models from the provider catalog"
+                className={`model-switch${dynamic ? " is-on" : ""}`}
+                disabled={busy}
+                onClick={() => setDynamic((value) => !value)}
               >
-                <IconPlus size={15} /> Add
+                <span />
               </button>
             </div>
-            {catalogError && <small className="field-warn">Catalog: {catalogError}</small>}
-          </div>
-        )}
+            {dynamic && (
+              <div className="routing-card-body routing-dynamic-fields">
+                <div className="routing-field-grid">
+                  <div className="routing-field">
+                    <label htmlFor="routing-provider">Provider</label>
+                    <input
+                      id="routing-provider"
+                      value={srcProvider}
+                      onChange={(event) => setSrcProvider(event.target.value)}
+                      placeholder="magpie"
+                      aria-label="Catalog provider"
+                      disabled={busy}
+                    />
+                  </div>
+                  <div className="routing-field">
+                    <label htmlFor="routing-include">Include (regex)</label>
+                    <input
+                      id="routing-include"
+                      value={srcInclude}
+                      onChange={(event) => setSrcInclude(event.target.value)}
+                      placeholder="^auto/"
+                      aria-label="Include filter regex"
+                      disabled={busy}
+                    />
+                  </div>
+                  <div className="routing-field">
+                    <label htmlFor="routing-exclude">Exclude (regex)</label>
+                    <input
+                      id="routing-exclude"
+                      value={srcExclude}
+                      onChange={(event) => setSrcExclude(event.target.value)}
+                      placeholder="pre-mock_"
+                      aria-label="Exclude filter regex"
+                      disabled={busy}
+                    />
+                  </div>
+                </div>
 
-        {notice && <p className="routing-notice">{notice}</p>}
-        {error && <p className="chat-error">{error}</p>}
+                {lanes.length > 0 && (
+                  <div className="routing-lanes">
+                    <p className="routing-dynamic-hint">
+                      Gateway lanes — leave empty to use every model. Pick one or two to keep the
+                      group small and same-family.
+                    </p>
+                    <div className="routing-lane-chips">
+                      {lanes.map((lane) => {
+                        const on = srcLanes.includes(lane.id);
+                        return (
+                          <button
+                            key={lane.id}
+                            type="button"
+                            className={`routing-lane-chip${on ? " is-on" : ""}`}
+                            disabled={busy}
+                            aria-pressed={on}
+                            title={lane.sample.join(", ")}
+                            onClick={() => toggleLane(lane.id)}
+                          >
+                            <span className="routing-lane-name">{lane.id}</span>
+                            <small>
+                              {lane.total}
+                              {lane.free > 0 ? ` · ${lane.free} free` : ""}
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-        <div className="acts">
-          {group && (
+                <div className="routing-options-row">
+                  <label className="routing-switch-label">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={srcOnlyFree}
+                      aria-label="Only free models"
+                      className={`model-switch${srcOnlyFree ? " is-on" : ""}`}
+                      disabled={busy}
+                      onClick={() => setSrcOnlyFree((value) => !value)}
+                    >
+                      <span />
+                    </button>
+                    <span>Only free models</span>
+                  </label>
+                  {group?.sourceStatus && (
+                    <span className="routing-dynamic-status">
+                      {group.sourceStatus.error ? (
+                        <>last refresh failed: {group.sourceStatus.error}</>
+                      ) : (
+                        <>
+                          {group.sourceStatus.count} models
+                          {group.sourceStatus.skipped
+                            ? ` · ${group.sourceStatus.skipped} dropped (not in OpenCode)`
+                            : ""}{" "}
+                          · refreshed {new Date(group.sourceStatus.at).toLocaleTimeString()}
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {group && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={busy}
+                      onClick={refreshNow}
+                    >
+                      <IconRefresh size={15} /> Refresh now
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {dynamic ? (
+            <section className="routing-card">
+              <header className="routing-card-head">
+                <h3>Current snapshot</h3>
+                <p>{models.length} model{models.length === 1 ? "" : "s"} from last refresh</p>
+              </header>
+              <div className="routing-card-body">
+                <p className="routing-empty">
+                  {models.length
+                    ? "Models pulled from the catalog. Save to re-sync, or turn off Dynamic catalog to edit the list by hand."
+                    : "No snapshot yet. Save to pull the list from the catalog."}
+                </p>
+                {catalog.length > 0 && (
+                  <small
+                    className={
+                      dynamicPreview.count === 0 ? "field-warn" : "routing-dynamic-status"
+                    }
+                  >
+                    Current filters match {dynamicPreview.count} of {catalog.length} live models
+                    {dynamicPreview.unknown > 0
+                      ? ` · ${dynamicPreview.unknown} not in OpenCode's registry will be dropped`
+                      : ""}
+                    .
+                  </small>
+                )}
+                {models.length > 0 && (
+                  <details className="routing-snapshot">
+                    <summary>Preview {models.length} models</summary>
+                    <div className="routing-snapshot-list">
+                      {models.map((ref) => (
+                        <code key={ref}>{ref}</code>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            </section>
+          ) : (
             <>
-              <button type="button" className="btn-danger" disabled={busy} onClick={removeGroup}>
-                Delete
-              </button>
-              <button type="button" className="btn-ghost" disabled={busy} onClick={resetLedger}>
-                <IconRefresh size={15} /> Reset ledger
-              </button>
+              <section className="routing-card">
+                <header className="routing-card-head">
+                  <h3>Models</h3>
+                  <p>Order is failover order — the first entry is active.</p>
+                </header>
+                <div className="routing-card-body">
+                  {deadRefs.size > 0 && (
+                    <small className="field-warn">
+                      {deadRefs.size} saved {deadRefs.size === 1 ? "model is" : "models are"} not in
+                      OpenCode&rsquo;s registry: turns on {deadRefs.size === 1 ? "it" : "them"} fail
+                      with <code>Model not found</code>. Remove or replace before the next failure.
+                    </small>
+                  )}
+                  {models.length === 0 ? (
+                    <p className="routing-empty">No models yet. Add one from the catalog below.</p>
+                  ) : (
+                    <div className="routing-model-list">
+                      {models.map((ref, index) => {
+                        const spent = group?.spentToday?.[ref] ?? 0;
+                        const vision = catalog.find((m) => m.ref === ref)?.image;
+                        return (
+                          <div className="routing-model-row" key={ref}>
+                            <span className="routing-model-order">{index + 1}</span>
+                            <div className="routing-model-main">
+                              <code>{ref}</code>
+                              <small>
+                                {deadRefs.has(ref) ? "not in OpenCode · " : ""}
+                                {vision ? "vision · " : ""}
+                                {spent > 0
+                                  ? `${spent.toLocaleString()} tokens today`
+                                  : "not used today"}
+                                {budgets[ref]
+                                  ? ` · budget ${Number(budgets[ref]).toLocaleString()}`
+                                  : ""}
+                              </small>
+                            </div>
+                            <input
+                              className="routing-model-budget"
+                              type="number"
+                              min={1}
+                              step={1}
+                              value={budgets[ref] ?? ""}
+                              placeholder="budget"
+                              title="Daily token budget (optional)"
+                              aria-label={`Daily token budget for ${ref}`}
+                              onChange={(event) => setBudget(ref, event.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Move up"
+                              aria-label={`Move ${ref} up`}
+                              disabled={busy || index === 0}
+                              onClick={() => move(index, -1)}
+                            >
+                              <IconArrowUp size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Move down"
+                              aria-label={`Move ${ref} down`}
+                              disabled={busy || index === models.length - 1}
+                              onClick={() => move(index, 1)}
+                            >
+                              <IconArrowDown size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Remove"
+                              aria-label={`Remove ${ref}`}
+                              disabled={busy}
+                              onClick={() => remove(ref)}
+                            >
+                              <IconTrash size={15} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="routing-card routing-add">
+                <header className="routing-card-head">
+                  <h3>Add a model</h3>
+                  <p>{sourceLabel}</p>
+                </header>
+                <div className="routing-card-body">
+                  <div className="routing-add-row">
+                    <ModelCombobox
+                      value={filter}
+                      onChange={setFilter}
+                      provider={catalogProvider}
+                      onPick={(ref) => {
+                        addRef(ref);
+                        setFilter("");
+                      }}
+                      placeholder="Search the live catalog, or type provider/model"
+                      ariaLabel="Add model to the group"
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={busy || !filter.trim()}
+                      onClick={() => {
+                        addRef(filter);
+                        setFilter("");
+                      }}
+                    >
+                      <IconPlus size={15} /> Add
+                    </button>
+                  </div>
+                  {catalogError && <small className="field-warn">Catalog: {catalogError}</small>}
+                </div>
+              </section>
             </>
           )}
-          <div className="spacer" />
-          <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy || !name.trim() || (dynamic ? !srcProvider.trim() : !models.length)}
-            onClick={save}
-          >
-            {group ? "Save group" : "Create group"}
-          </button>
+
+          {notice && <p className="routing-notice">{notice}</p>}
+          {error && <p className="chat-error">{error}</p>}
+
+          <div className="acts routing-acts">
+            {group && (
+              <>
+                <button type="button" className="btn-danger" disabled={busy} onClick={removeGroup}>
+                  Delete
+                </button>
+                <button type="button" className="btn-ghost" disabled={busy} onClick={resetLedger}>
+                  <IconRefresh size={15} /> Reset ledger
+                </button>
+              </>
+            )}
+            <div className="spacer" />
+            <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy || !name.trim() || (dynamic ? !srcProvider.trim() : !models.length)}
+              onClick={save}
+            >
+              {group ? "Save group" : "Create group"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

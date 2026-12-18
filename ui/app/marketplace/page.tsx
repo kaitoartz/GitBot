@@ -74,7 +74,7 @@ function BotCard({ bot, onOpen }: { bot: MarketplaceBotCard; onOpen: (bot: Marke
           color={bot.mascot.cssColor}
           activity={bot.mascot.activity as BotActivity}
           size={47}
-          label={`${bot.name} GitBot`}
+          label={`${bot.name} Gamagitos`}
         />
       </div>
       <div className="popular-bot-copy">
@@ -118,9 +118,9 @@ function SkeletonCards() {
 }
 
 const MARKETPLACE_BENEFITS = [
-  { kind: "community", icon: UsersIcon, short: "Built for GitBot", summary: "Community-made helpers", title: "Community-built, GitBot-ready", description: "Useful helpers made by people who understand the work around a repo." },
+  { kind: "community", icon: UsersIcon, short: "Built for Gamagitos", summary: "Community-made helpers", title: "Community-built, Gamagitos-ready", description: "Useful helpers made by people who understand the work around a repo." },
   { kind: "permissions", icon: ShieldCheckIcon, short: "Safe by default", summary: "Permissions stay in your hands", title: "Permissions you control", description: "New marketplace installs start with permission checks enabled." },
-  { kind: "install", icon: ZapIcon, short: "Ready in minutes", summary: "Add one without breaking flow", title: "Install in a few clicks", description: "Bring a new GitBot into your workspace without breaking your flow." },
+  { kind: "install", icon: ZapIcon, short: "Ready in minutes", summary: "Add one without breaking flow", title: "Install in a few clicks", description: "Bring a new Gamagitos into your workspace without breaking your flow." },
 ] as const;
 
 // 0.5s: One confident promise in generous space, followed by three quiet reasons to trust it.
@@ -271,23 +271,23 @@ export default function MarketplacePage() {
       <div ref={marketplaceBodyRef} className={`page-body marketplace-body${userOpen || learnMoreOpen ? " is-profile-open" : ""}`} inert={userOpen || learnMoreOpen || publishOpen} aria-hidden={userOpen || learnMoreOpen || publishOpen}>
         <main className="marketplace-content" aria-labelledby="marketplace-heading">
           <section className="marketplace-hero">
-            <div className="marketplace-mark" role="group" aria-label="Four community GitBots">
+            <div className="marketplace-mark" role="group" aria-label="Four community Gamagitos">
               <span className="marketplace-mark-bot" onPointerEnter={trackMarketplaceBot} onPointerMove={trackMarketplaceBot} onPointerLeave={resetMarketplaceBot}>
-                <MarketplaceMascot body="ghost" color="var(--brand-sun)" activity="success" size={29} label="Yellow ghost GitBot" />
+                <MarketplaceMascot body="ghost" color="var(--brand-sun)" activity="success" size={29} label="Yellow ghost Gamagitos" />
               </span>
               <span className="marketplace-mark-bot" onPointerEnter={trackMarketplaceBot} onPointerMove={trackMarketplaceBot} onPointerLeave={resetMarketplaceBot}>
-                <MarketplaceMascot body="cat" color="var(--brand-sky)" activity="thinking" size={29} label="Blue cat GitBot" />
+                <MarketplaceMascot body="cat" color="var(--brand-sky)" activity="thinking" size={29} label="Blue cat Gamagitos" />
               </span>
               <span className="marketplace-mark-bot" onPointerEnter={trackMarketplaceBot} onPointerMove={trackMarketplaceBot} onPointerLeave={resetMarketplaceBot}>
-                <MarketplaceMascot body="cloud" color="var(--brand-leaf)" activity="idle" size={29} label="Green cloud GitBot" />
+                <MarketplaceMascot body="cloud" color="var(--brand-leaf)" activity="idle" size={29} label="Green cloud Gamagitos" />
               </span>
               <span className="marketplace-mark-bot" onPointerEnter={trackMarketplaceBot} onPointerMove={trackMarketplaceBot} onPointerLeave={resetMarketplaceBot}>
-                <MarketplaceMascot body="heart" color="var(--brand-ember)" activity="listening" size={29} label="Orange heart GitBot" />
+                <MarketplaceMascot body="heart" color="var(--brand-ember)" activity="listening" size={29} label="Orange heart Gamagitos" />
               </span>
             </div>
-            <h1 id="marketplace-heading">Find GitBots you can trust.</h1>
+            <h1 id="marketplace-heading">Find Gamagitos you can trust.</h1>
             <p>
-              Explore each GitBot&apos;s instructions before making it your own.
+              Explore each Gamagitos&apos;s instructions before making it your own.
             </p>
             <div className="marketplace-benefit-strip" aria-label="Marketplace benefits">
               {MARKETPLACE_BENEFITS.map((benefit) => (
@@ -306,7 +306,7 @@ export default function MarketplacePage() {
               <div className="marketplace-section-heading">
                 <div>
                   <h2 id="popular-bots-heading">{hasFeatured ? "Featured bots" : "New in the library"}</h2>
-                  <p>{hasFeatured ? "A few GitBots to explore and make your own." : "The latest GitBots to explore and make your own."}</p>
+                  <p>{hasFeatured ? "A few Gamagitos to explore and make your own." : "The latest Gamagitos to explore and make your own."}</p>
                 </div>
               </div>
               {showSkeleton ? <SkeletonCards /> : (
@@ -357,7 +357,7 @@ export default function MarketplacePage() {
             <section className="marketplace-team" aria-labelledby="gitbot-team-heading">
               <div className="marketplace-section-heading">
                 <div>
-                  <h2 id="gitbot-team-heading">From the GitBot team</h2>
+                  <h2 id="gitbot-team-heading">From the Gamagitos team</h2>
                 </div>
               </div>
               <div className="popular-bot-grid">
@@ -371,7 +371,7 @@ export default function MarketplacePage() {
               <div className="marketplace-section-heading">
                 <div>
                   <h2 id="all-bots-heading">All bots</h2>
-                  <p>{load.status === "ready" ? `${load.bots.length} GitBot${load.bots.length === 1 ? "" : "s"} in the library.` : "Everything in the library."}</p>
+                  <p>{load.status === "ready" ? `${load.bots.length} Gamagitos in the library.` : "Everything in the library."}</p>
                 </div>
               </div>
               <div className="marketplace-toolbar">

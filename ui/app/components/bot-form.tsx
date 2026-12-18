@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconQuestionMark, IconPlus, IconSettings, IconStack2, IconDownload, IconRefresh } from "@tabler/icons-react";
+import { IconQuestionMark, IconPlus, IconSettings, IconStack2, IconDownload, IconRefresh, IconSearch, IconX, IconCheck, IconFolder } from "@tabler/icons-react";
 import { PanelBack, CloseButton } from "./panel-controls";
 import {
   createBot,
@@ -132,6 +132,10 @@ export default function BotForm({
   const [setupInstructions, setSetupInstructions] = useState(bot ? bot.setupInstructions || "" : "");
   const [repoPath, setRepoPath] = useState(bot ? bot.repoPath || "" : "");
   const [model, setModel] = useState(bot ? bot.model || "" : "");
+  const [sourceMode, setSourceMode] = useState<"default" | "group" | "custom">(() => {
+    const initial = bot?.model || "";
+    return initial.startsWith("group:") ? "group" : initial ? "custom" : "default";
+  });
   const [tab, setTab] = useState<"general" | "model" | "skills" | "advanced">("general");
   const [skills, setSkills] = useState<string[]>(bot?.skills ?? []);
   const [skillQuery, setSkillQuery] = useState("");
@@ -209,7 +213,15 @@ export default function BotForm({
 
   const selectedGroupId = model.startsWith("group:") ? model.slice("group:".length) : null;
   const selectedGroup = selectedGroupId ? groups.find((g) => g.id === selectedGroupId) : undefined;
-  const modelMode = selectedGroupId ? "group" : model.trim() ? "custom" : "";
+  // The catalog follows the provider named in the model ref ("openai/gpt-…").
+  // A bare id or an empty field keeps the historical Magpie default.
+  const modelProvider = (() => {
+    const ref = model.trim();
+    if (!ref || ref.startsWith("group:")) return "magpie";
+    const slash = ref.indexOf("/");
+    if (slash <= 0) return "magpie";
+    return ref.slice(0, slash).trim() || "magpie";
+  })();
 
   // The skills index for the folder this bot works in. With no folder set, the
   // server answers for its own workspace — so a project's skills (an
@@ -258,13 +270,12 @@ export default function BotForm({
     const matches = inSource.filter(
       (s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q),
     );
-    // Chosen skills are listed first, so "what did I pick" needs no scrolling.
-    const chosen = skills
-      .map((id) => skillById.get(id))
-      .filter((s): s is SkillEntry => !!s);
-    const rest = matches.filter((s) => !skills.includes(s.id)).slice(0, 80);
-    return { chosen, rest, total: matches.length, inSource };
-  }, [skillIndex, skillQuery, skills, skillById, skillSource]);
+    // Keep every matching skill visible in search/filter results (with its
+    // checkbox state), so searching for an already-selected skill never makes
+    // it look missing.
+    const visible = matches.slice(0, 100);
+    return { visible, total: matches.length, inSource };
+  }, [skillIndex, skillQuery, skillSource]);
 
   const sourceCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -422,9 +433,16 @@ export default function BotForm({
         className={on ? "skill-row selected" : "skill-row"}
         onClick={() => toggleSkill(skill.id)}
       >
-        <span className="skill-name">{skill.name}</span>
-        <span className="skill-source">{skill.origin ?? skill.source}</span>
-        {skill.description && <span className="skill-desc">{skill.description}</span>}
+        <span className={on ? "skill-check on" : "skill-check"} aria-hidden="true">
+          {on ? <IconCheck size={12} stroke={2.6} /> : null}
+        </span>
+        <span className="skill-body">
+          <span className="skill-head">
+            <span className="skill-name">{skill.name}</span>
+            <span className="skill-source">{skill.origin ?? skill.source}</span>
+          </span>
+          {skill.description && <span className="skill-desc">{skill.description}</span>}
+        </span>
       </button>
     );
   }
@@ -658,197 +676,313 @@ export default function BotForm({
           </>
         )}
         {tab === "model" && (
-          <>
-          <Field label="Model" tip="a single model or a routing group that fails over">
-            <div className="model-picker">
-              <select
-                value={modelMode === "group" ? model : modelMode === "custom" ? "__custom" : ""}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value === "__custom") setModel("");
-                  else if (value === "") setModel("");
-                  else setModel(value);
-                }}
-                aria-label="Model source"
-              >
-                <option value="">Agent default</option>
-                {groups.length > 0 && (
-                  <optgroup label="Routing groups">
-                    {groups.map((group) => (
-                      <option key={group.id} value={`group:${group.id}`}>
-                        {group.name} · {group.models.length} model{group.models.length === 1 ? "" : "s"}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <option value="__custom">Single model…</option>
-              </select>
-              {modelMode === "group" && selectedGroup && (
-                <>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setGroupEditor({ group: selectedGroup })}
-                  >
-                    <IconSettings size={15} /> Edit group
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setGroupEditor({ group: null })}
-                  >
-                    <IconPlus size={15} /> New
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setProfilesOpen(true)}
-                  >
-                    <IconStack2 size={15} /> Profiles
-                  </button>
-                </>
-              )}
-            </div>
-            {modelMode === "group" && selectedGroup ? (
-              <div className="routing-summary">
-                <ol>
-                  {selectedGroup.models.map((ref, index) => (
-                    <li key={ref}>
-                      <span>{index + 1}</span>
-                      <code>{ref}</code>
-                      {selectedGroup.dailyTokenBudgets?.[ref] ? (
-                        <small>{selectedGroup.dailyTokenBudgets[ref].toLocaleString()} tok/day</small>
-                      ) : null}
-                    </li>
-                  ))}
-                </ol>
-                <small>
-                  First entry is active. On quota, daily limit, provider failure or an unknown model,
-                  the next one answers.
-                </small>
-              </div>
-            ) : (
-              <>
-                <ModelCombobox
-                  value={model}
-                  onChange={setModel}
-                  placeholder="Search the live catalog, or type provider/model"
-                  ariaLabel="Single model"
-                />
-                <div className="model-picker-actions">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setGroupEditor({ group: null })}
-                  >
-                    <IconPlus size={15} /> New routing group
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setProfilesOpen(true)}
-                  >
-                    <IconStack2 size={15} /> Curated profiles
-                  </button>
-                  {groups.length === 0 && (
-                    <small className="field-warn">No groups yet.</small>
-                  )}
+          <div className="model-pane">
+            <section className="model-card">
+              <header className="model-card-head">
+                <div>
+                  <h3>Model source</h3>
+                  <p>Choose one model or a routing group that fails over.</p>
                 </div>
-              </>
-            )}
-          </Field>
-          </>
-        )}
-        {tab === "skills" && (
-          <>
-          <Field
-            label="Skills"
-            tip="procedures this bot may follow. Only the index (name, description, path) goes into its prompt — it reads the SKILL.md when a task matches"
-          >
-            <div className="skill-toolbar">
-              <input
-                value={skillQuery}
-                onChange={(e) => setSkillQuery(e.target.value)}
-                placeholder={skillIndex === null ? "Reading skill folders…" : `Search ${skillIndex.length} skills…`}
-                aria-label="Search skills"
-              />
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={skillIndex === null}
-                title="Read the folders again — a skill just installed in Magpie shows up here"
-                onClick={() => setSkillReload((n) => n + 1)}
-              >
-                <IconRefresh size={15} /> Refresh
-              </button>
-            </div>
-            <div className="skill-sources" role="tablist" aria-label="Skill sources">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={skillSource === "all"}
-                className={skillSource === "all" ? "skill-chip selected" : "skill-chip"}
-                onClick={() => setSkillSource("all")}
-              >
-                All · {skillIndex?.length ?? 0}
-              </button>
-              {skillRoots.map((root) => (
-                <button
-                  key={root.source}
-                  type="button"
-                  role="tab"
-                  aria-selected={skillSource === root.source}
-                  className={skillSource === root.source ? "skill-chip selected" : "skill-chip"}
-                  title={root.path}
-                  onClick={() => setSkillSource(root.source)}
-                >
-                  {SOURCE_LABELS[root.source] ?? root.source} · {sourceCounts.get(root.source) ?? 0}
-                </button>
-              ))}
-            </div>
-            <p className="skill-folder">
-              {skillFolder.fromWorkspace ? "Workspace" : "Folder"}: <code>{skillFolder.path}</code>
-              {skillFolder.fromWorkspace ? " — this bot has no folder of its own" : ""}
-            </p>
-            <div className="skill-list" role="listbox" aria-multiselectable="true" aria-label="Skills">
-              {skillView.chosen.length > 0 && (
-                <>
-                  <p className="skill-group">Selected</p>
-                  {skillView.chosen.map(skillRow)}
-                </>
-              )}
-              <p className="skill-group">
-                {skillQuery.trim() ? "Matches" : "Available"}
-                {skillIndex !== null ? ` · ${skillView.total}` : ""}
-              </p>
-              {skillIndex === null && <p className="skill-empty">Reading skill folders…</p>}
-              {skillIndex !== null && skillView.total === 0 && (
-                <p className="skill-empty">
-                  {skillQuery.trim() ? `No skill matches “${skillQuery}”.` : "No skills in this folder or on this machine."}
-                </p>
-              )}
-              {skillView.rest.map(skillRow)}
-              {skillIndex !== null &&
-                skillView.total > skillView.rest.length + skillView.chosen.length && (
-                  <p className="skill-empty">
-                    Showing the first {skillView.rest.length} — refine the search to see the rest.
+              </header>
+              <div className="model-card-body">
+                <div className="model-mode-tabs" role="radiogroup" aria-label="Model source">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sourceMode === "default"}
+                    className={sourceMode === "default" ? "model-mode-tab is-active" : "model-mode-tab"}
+                    onClick={() => {
+                      setSourceMode("default");
+                      setModel("");
+                    }}
+                  >
+                    Agent default
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sourceMode === "group"}
+                    className={sourceMode === "group" ? "model-mode-tab is-active" : "model-mode-tab"}
+                    disabled={groups.length === 0}
+                    onClick={() => {
+                      setSourceMode("group");
+                      if (!model.startsWith("group:")) {
+                        setModel(groups[0] ? `group:${groups[0].id}` : "");
+                      }
+                    }}
+                  >
+                    Routing group
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sourceMode === "custom"}
+                    className={sourceMode === "custom" ? "model-mode-tab is-active" : "model-mode-tab"}
+                    onClick={() => {
+                      setSourceMode("custom");
+                      if (model.startsWith("group:")) setModel("");
+                    }}
+                  >
+                    Single model
+                  </button>
+                </div>
+
+                {sourceMode === "default" && (
+                  <p className="model-hint">
+                    The selected agent uses its own default model. Pick a routing group or a single
+                    model to override it.
                   </p>
                 )}
-            </div>
-          </Field>
-          <div className="skill-footer">
-            <small className="field-warn">
-              {skills.length} selected · {skillIndex?.length ?? 0} available here. A skill is documentation,
-              not a permission: it cannot widen this bot&apos;s tools.
-            </small>
-            {skillSource !== "all" && skillView.inSource.length > 0 && (
-              <button type="button" className="btn-ghost" onClick={addSourceSkills}>
-                <IconPlus size={15} /> Add all {skillView.inSource.length} from{" "}
-                {SOURCE_LABELS[skillSource] ?? skillSource}
-              </button>
-            )}
+
+                {sourceMode === "group" && (
+                  <div className="model-group-area">
+                    {groups.length === 0 ? (
+                      <p className="model-empty">No groups yet. Create one to fail over between models.</p>
+                    ) : (
+                      <div className="model-group-list" role="radiogroup" aria-label="Routing group">
+                        {groups.map((group) => {
+                          const active = model === `group:${group.id}`;
+                          return (
+                            <button
+                              key={group.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              className={`model-group-option${active ? " is-active" : ""}`}
+                              onClick={() => setModel(`group:${group.id}`)}
+                            >
+                              <span className="model-group-name">{group.name}</span>
+                              <span className="model-group-meta">
+                                {group.models.length} model{group.models.length === 1 ? "" : "s"}
+                                {group.models[0] ? ` · ${group.models[0]}` : " · empty"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="model-picker-actions">
+                      {selectedGroup && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setGroupEditor({ group: selectedGroup })}
+                        >
+                          <IconSettings size={15} /> Edit group
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => setGroupEditor({ group: null })}
+                      >
+                        <IconPlus size={15} /> New
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => setProfilesOpen(true)}
+                      >
+                        <IconStack2 size={15} /> Profiles
+                      </button>
+                    </div>
+                    {selectedGroup && (
+                      <div className="routing-summary model-routing-summary">
+                        <ol>
+                          {selectedGroup.models.map((ref, index) => (
+                            <li key={ref}>
+                              <span>{index + 1}</span>
+                              <code>{ref}</code>
+                              {selectedGroup.dailyTokenBudgets?.[ref] ? (
+                                <small>{selectedGroup.dailyTokenBudgets[ref].toLocaleString()} tok/day</small>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ol>
+                        <small>
+                          First entry is active. On quota, daily limit, provider failure or an unknown
+                          model, the next one answers.
+                        </small>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {sourceMode === "custom" && (
+                  <div className="model-custom-area">
+                    <ModelCombobox
+                      value={model}
+                      onChange={setModel}
+                      provider={modelProvider}
+                      placeholder="Search the live catalog, or type provider/model"
+                      ariaLabel="Single model"
+                    />
+                    <p className="model-hint">
+                      Type a provider prefix (<code>openai/</code>, <code>anthropic/</code>) to load
+                      that provider&apos;s catalog, or enter any reference by hand.
+                    </p>
+                    <div className="model-picker-actions">
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => setGroupEditor({ group: null })}
+                      >
+                        <IconPlus size={15} /> New routing group
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => setProfilesOpen(true)}
+                      >
+                        <IconStack2 size={15} /> Curated profiles
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
           </div>
-          </>
+        )}
+        {tab === "skills" && (
+          <div className="skill-pane">
+            <div className="skill-selected-card">
+              <div className="skill-selected-head">
+                <span className="skill-section-label">
+                  Selected skills <span className="skill-count-pill">{skills.length}</span>
+                </span>
+                {skills.length > 0 && (
+                  <button
+                    type="button"
+                    className="skill-clear-btn"
+                    onClick={() => setSkills([])}
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+              {skills.length > 0 ? (
+                <div className="skill-selected-chips" aria-label="Selected skills">
+                  {skills.map((id) => {
+                    const entry = skillById.get(id);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className="skill-selected-chip"
+                        title={entry?.description || id}
+                        onClick={() => toggleSkill(id)}
+                      >
+                        <span>{entry?.name ?? id}</span>
+                        <IconX size={12} stroke={2.2} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="skill-selected-empty">
+                  No skills selected yet. Pick from the catalog below.
+                </p>
+              )}
+            </div>
+
+            <div className="skill-catalog-card">
+              <div className="skill-toolbar">
+                <div className="skill-search-wrap">
+                  <IconSearch size={15} className="skill-search-ico" aria-hidden="true" />
+                  <input
+                    value={skillQuery}
+                    onChange={(e) => setSkillQuery(e.target.value)}
+                    placeholder={skillIndex === null ? "Reading skill folders…" : `Search ${skillIndex.length} skills…`}
+                    aria-label="Search skills"
+                  />
+                  {skillQuery && (
+                    <button
+                      type="button"
+                      className="skill-search-clear"
+                      aria-label="Clear search"
+                      onClick={() => setSkillQuery("")}
+                    >
+                      <IconX size={13} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="skill-refresh-btn"
+                  disabled={skillIndex === null}
+                  title="Read the folders again — a skill just installed in Magpie shows up here"
+                  onClick={() => setSkillReload((n) => n + 1)}
+                >
+                  <IconRefresh size={14} /> Refresh
+                </button>
+              </div>
+
+              <div className="skill-sources" role="tablist" aria-label="Skill sources">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={skillSource === "all"}
+                  className={skillSource === "all" ? "skill-chip selected" : "skill-chip"}
+                  onClick={() => setSkillSource("all")}
+                >
+                  All <span className="skill-chip-count">{skillIndex?.length ?? 0}</span>
+                </button>
+                {skillRoots.map((root) => (
+                  <button
+                    key={root.source}
+                    type="button"
+                    role="tab"
+                    aria-selected={skillSource === root.source}
+                    className={skillSource === root.source ? "skill-chip selected" : "skill-chip"}
+                    title={root.path}
+                    onClick={() => setSkillSource(root.source)}
+                  >
+                    {SOURCE_LABELS[root.source] ?? root.source}{" "}
+                    <span className="skill-chip-count">{sourceCounts.get(root.source) ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="skill-meta-bar">
+                <span className="skill-folder">
+                  <IconFolder size={13} aria-hidden="true" />
+                  <code>{skillFolder.path}</code>
+                </span>
+                <span className="skill-group-count">
+                  {skillQuery.trim() ? "Matches" : "Available"}
+                  {skillIndex !== null ? ` · ${skillView.total}` : ""}
+                </span>
+              </div>
+
+              <div className="skill-list" role="listbox" aria-multiselectable="true" aria-label="Skills">
+                {skillIndex === null && <p className="skill-empty">Reading skill folders…</p>}
+                {skillIndex !== null && skillView.total === 0 && (
+                  <p className="skill-empty">
+                    {skillQuery.trim() ? `No skill matches “${skillQuery}”.` : "No skills in this folder or on this machine."}
+                  </p>
+                )}
+                {skillView.visible.map(skillRow)}
+                {skillIndex !== null && skillView.total > skillView.visible.length && (
+                  <p className="skill-empty">
+                    Showing the first {skillView.visible.length} of {skillView.total} — refine the search to see the rest.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="skill-footer">
+              <small className="field-warn">
+                {skills.length} selected · {skillIndex?.length ?? 0} available. A skill is documentation,
+                not a permission: it cannot widen this bot&apos;s tools.
+              </small>
+              {skillSource !== "all" && skillView.inSource.length > 0 && (
+                <button type="button" className="btn-ghost" onClick={addSourceSkills}>
+                  <IconPlus size={15} /> Add all {skillView.inSource.length} from{" "}
+                  {SOURCE_LABELS[skillSource] ?? skillSource}
+                </button>
+              )}
+            </div>
+          </div>
         )}
         {tab === "advanced" && (
           <>
@@ -1043,12 +1177,16 @@ export default function BotForm({
               : [...prev, group];
             return next.sort((a, b) => a.name.localeCompare(b.name));
           });
+          setSourceMode("group");
           setModel(`group:${group.id}`);
           setGroupEditor(null);
         }}
         onDeleted={(id) => {
           setGroups((prev) => prev.filter((g) => g.id !== id));
-          if (selectedGroupId === id) setModel("");
+          if (selectedGroupId === id) {
+            setSourceMode("default");
+            setModel("");
+          }
           setGroupEditor(null);
         }}
       />

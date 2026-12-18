@@ -92,7 +92,7 @@ export default function DesktopNotice({ children }: { children: ReactNode }) {
           <div className="desktop-notice-inner">
             <LaptopIcon ref={iconRef} className="desktop-notice-icon" size={96} isAnimated={false} aria-hidden="true" />
             <h1 id="desktop-notice-title" ref={headingRef} tabIndex={-1}>Some things need a little more room.</h1>
-            <p id="desktop-notice-copy">GitBot is designed for desktop. It works here too, but the panels are cramped — open it on a computer for the full experience.</p>
+            <p id="desktop-notice-copy">Gamagitos is designed for desktop. It works here too, but the panels are cramped — open it on a computer for the full experience.</p>
             <button type="button" className="btn-primary desktop-notice-continue" onClick={dismiss}>
               Continue anyway
             </button>

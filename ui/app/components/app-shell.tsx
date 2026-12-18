@@ -36,9 +36,10 @@ import BotFace from "./bot-face";
 import { chatMascotActivity } from "../lib/chat-mascot-activity";
 import BotName from "./bot-name";
 import { botTile } from "./bot-avatar";
-import TopBar, { type ViewMode } from "./top-bar";
+import TopBar from "./top-bar";
 import CloudEntry, { useCloudWorkspace } from "./cloud-entry";
 import SettingsModal, { applyAppearancePrefs, loadAppearancePrefs } from "./settings-modal";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 import {
   botSetupAction,
@@ -71,20 +72,10 @@ const THREADS_MIN = 200;
 const THREADS_MAX = 480;
 const SIDE_WIDTH_KEY = "gitbot-v2-side-width";
 const THREADS_WIDTH_KEY = "gitbot-v2-threads-width";
-// Console vs Companion view mode (GIT-UI-11): persisted in localStorage.
-const VIEW_MODE_STORAGE_KEY = "gitbot-view-mode";
 // Smart session grouping (GIT-UI-10): group order and the localStorage
 // key holding which groups are collapsed.
 const SESSION_GROUP_LABELS = ["Hoy", "Ayer", "Últimos 7 días", "Anteriores"];
 const SESSION_GROUP_COLLAPSED_KEY = "gitbot:thread-group-collapsed";
-
-function loadViewMode(): ViewMode {
-  try {
-    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "companion" ? "companion" : "console";
-  } catch {
-    return "console";
-  }
-}
 
 function loadCollapsedGroups(): Record<string, boolean> {
   try {
@@ -94,11 +85,6 @@ function loadCollapsedGroups(): Record<string, boolean> {
     // corrupted storage — start expanded
   }
   return {};
-}
-
-/** True when the viewport is narrow (<768px). */
-function isCompactViewport(): boolean {
-  return window.matchMedia("(max-width: 767px)").matches;
 }
 
 /** Date bucket for a thread's updatedAt: Hoy, Ayer, Últimos 7 días, Anteriores. */
@@ -153,6 +139,8 @@ type CloudWorkspace = {
 
 function V2Workspace() {
   const cloudContext = useCloudWorkspace();
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const cloud: CloudWorkspace = cloudContext?.user
     ? { ...cloudContext, user: cloudContext.user }
     : { user: { login: "", id: 0 }, repoPath: "", repoName: "", openRepoPicker: () => {}, logout: async () => {} };
@@ -170,7 +158,7 @@ function V2Workspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [threadByBot, setThreadByBot] = useState<Record<string, string>>({});
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [botActivity, setBotActivity] = useState<string | null>(null);
+  const [activityByBot, setActivityByBot] = useState<Record<string, string | null>>({});
   // Bots with a turn in flight, keyed by bot id. The chat only reports the bot
   // whose thread is open, so every other row read "Idle" while it was actually
   // working; this is the server's own answer for all of them.
@@ -216,10 +204,6 @@ function V2Workspace() {
   const [iconSet, setIconSet] = useState<"full" | "solo">("full");
   const [iconsDim, setIconsDim] = useState(false);
   const [dragging, setDragging] = useState(false);
-  // Console vs Companion view mode (GIT-UI-11). The manual override (a
-  // user toggle) is remembered in a ref so the auto-switch on narrow
-  // viewports (< 768px) stops fighting it.
-  const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
@@ -233,28 +217,6 @@ function V2Workspace() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const manualViewMode = useRef(false);
-  useEffect(() => {
-    try {
-      localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
-    } catch {
-      // private mode — mode won't persist
-    }
-  }, [viewMode]);
-  useEffect(() => {
-    function syncAuto() {
-      if (manualViewMode.current) return;
-      if (isCompactViewport()) setViewMode("companion");
-    }
-    syncAuto();
-    window.addEventListener("resize", syncAuto);
-    return () => window.removeEventListener("resize", syncAuto);
-  }, []);
-  function toggleViewMode() {
-    manualViewMode.current = true;
-    setViewMode((mode) => (mode === "console" ? "companion" : "console"));
-  }
-
   // Header search: the row morphs — title/collapse/import collapse away,
   // the box opens between search and +, and + rotates 45° into its close.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -333,7 +295,6 @@ function V2Workspace() {
   useGlobalShortcuts(
     {
       newThread:       () => newThread(),
-      toggleCompanion: () => toggleViewMode(),
       searchBots:      () => searchOpen ? closeSearch() : setSearchOpen(true),
       searchThreads:   () => threadSearchOpen ? closeThreadSearch() : setThreadSearchOpen(true),
     },
@@ -456,7 +417,7 @@ function V2Workspace() {
     }
     return "Working";
   }
-  const activeLabel = bot ? shortActivity(botActivity) : null;
+  const activeLabel = bot ? shortActivity(activityByBot[bot.id] ?? null) : null;
   /**
    * The rail label for one bot. The open chat speaks first (it is the live
    * stream, and knows which tool is running); every other bot gets the
@@ -1022,13 +983,13 @@ function V2Workspace() {
   // lands in the app with the new bot selected.
   if (!botsLoading && !botsError && bots.length === 0) {
     return (
-      <div className="page v2" data-view-mode={viewMode}>
+      <div className="page v2">
         <TopBar
           actions={
             <>
               <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label="Open marketplace">
                 <AnimatedActionIcon icon={ShoppingBagIcon} size={16} aria-hidden="true" />
-                <span>Marketplace</span>
+                <span>{tr("shell.marketplace")}</span>
               </Link>
               <span className="topbar-action-separator" aria-hidden="true" />
               <ThemeButton />
@@ -1041,8 +1002,6 @@ function V2Workspace() {
           onChangeRepo={cloud.user.login ? cloud.openRepoPicker : undefined}
           onCloudLogout={cloud.user.login ? cloud.logout : undefined}
           onProfile={toggleUserProfile}
-          viewMode={viewMode}
-          onToggleViewMode={toggleViewMode}
         />
         <div className="page-body">
           <OnboardingFlow onDone={loadBots} active={!userOpen} />
@@ -1062,13 +1021,13 @@ function V2Workspace() {
   }
 
   return (
-    <div className="page v2" data-view-mode={viewMode}>
+    <div className="page v2">
       <TopBar
         actions={
           <>
             <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label="Open marketplace">
               <AnimatedActionIcon icon={ShoppingBagIcon} size={16} aria-hidden="true" />
-              <span>Marketplace</span>
+              <span>{tr("shell.marketplace")}</span>
             </Link>
             <span className="topbar-action-separator" aria-hidden="true" />
             <ThemeButton />
@@ -1081,8 +1040,6 @@ function V2Workspace() {
         onChangeRepo={cloud.user.login ? cloud.openRepoPicker : undefined}
         onCloudLogout={cloud.user.login ? cloud.logout : undefined}
         onProfile={toggleUserProfile}
-        viewMode={viewMode}
-        onToggleViewMode={toggleViewMode}
         bots={orderedBots}
         threads={workThreads}
         activeBotId={bot?.id ?? null}
@@ -1096,8 +1053,7 @@ function V2Workspace() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        viewMode={viewMode}
-        onToggleViewMode={toggleViewMode}
+        cloudMode={Boolean(cloudContext)}
       />
       <div className="page-body">
         <aside
@@ -1111,7 +1067,7 @@ function V2Workspace() {
         >
           <div ref={botsHeaderRef} className={`side-head bots-panel-header${searchOpen ? " searching" : ""}${iconSet === "solo" ? " solo" : ""}${botsScrolled ? " is-scrolled" : ""}${createMenuOpen ? " menu-open" : ""}`}>
             {iconSet === "full" && (
-              <h2 className="side-title">Your bots</h2>
+              <h2 className="side-title">{tr("shell.bots")}</h2>
             )}
             <span className={iconsDim ? "head-icons dim" : "head-icons"}>
             {iconSet === "solo" ? (
@@ -1263,7 +1219,7 @@ function V2Workspace() {
                               activity={
                                 setupPending
                                   ? undefined
-                                  : chatMascotActivity(b.id === bot?.id ? botActivity : run?.activity ?? null)
+                                  : chatMascotActivity(b.id === bot?.id ? activityByBot[b.id] ?? run?.activity ?? null : run?.activity ?? null)
                               }
                               color={avatarFor(b.id).color}
                               cheer={!setupPending && !mirrored && (hoverId === b.id)}
@@ -1356,7 +1312,7 @@ function V2Workspace() {
               </div>
               </div>
               <div className={threadSearchOpen ? "side-head threads-head-row searching" : "side-head threads-head-row"}>
-                <h2 className="side-title">Threads</h2>
+                <h2 className="side-title">{tr("shell.threads")}</h2>
                 <button
                   type="button"
                   className="collapse-btn search-lead"
@@ -1365,8 +1321,8 @@ function V2Workspace() {
                     if (threadSearchOpen) threadSearchRef.current?.focus({ preventScroll: true });
                     else setThreadSearchOpen(true);
                   }}
-                  aria-label="Search threads"
-                  data-tip="Search threads"
+                  aria-label={tr("shell.searchThreads")}
+                  data-tip={tr("shell.searchThreads")}
                   aria-hidden={threadSearchOpen || undefined}
                   tabIndex={threadSearchOpen ? -1 : 0}
                 >
@@ -1380,21 +1336,21 @@ function V2Workspace() {
                     onKeyDown={(e) => {
                       if (e.key === "Escape") closeThreadSearch();
                     }}
-                    placeholder="Search threads"
-                    aria-label="Search threads"
+                    placeholder={tr("shell.searchThreads")}
+                    aria-label={tr("shell.searchThreads")}
                     tabIndex={threadSearchOpen ? 0 : -1}
                   />
                 </div>
                 <button
                   type="button"
                   className="collapse-btn plus-btn"
-                  aria-label={threadSearchOpen ? "Close search" : "New thread"}
+                  aria-label={threadSearchOpen ? "Close search" : tr("shell.newThread")}
                   data-tip={
                     threadSearchOpen
                       ? "Close search"
                       : setupRequired
-                        ? "Available after setup"
-                        : "New thread"
+                        ? tr("shell.availableAfterSetup")
+                        : tr("shell.newThread")
                   }
                   disabled={setupRequired && !threadSearchOpen}
                   onClick={() => (threadSearchOpen ? closeThreadSearch() : newThread())}
@@ -1427,7 +1383,7 @@ function V2Workspace() {
                             type="button"
                             className="thread-open"
                             disabled={setupRequired}
-                            title={setupRequired ? "Available after setup" : undefined}
+                            title={setupRequired ? tr("shell.availableAfterSetup") : undefined}
                             onClick={() =>
                               bot && setThreadByBot((prev) => ({ ...prev, [bot.id]: t.id }))
                             }
@@ -1485,7 +1441,9 @@ function V2Workspace() {
                 botAvatar={bot ? avatarFor(bot.id) : undefined}
                 autoSend={autoSend && autoSend.botId === bot?.id ? autoSend.prompt : null}
                 onAutoSent={() => setAutoSend(null)}
-                onActivityChange={setBotActivity}
+                onActivityChange={(activity) => {
+                  if (bot?.id) setActivityByBot((current) => ({ ...current, [bot.id]: activity }));
+                }}
                 onTurnDone={refreshAfterTurn}
                 onShare={bot ? (view) => setModal({ kind: "share", bot, view }) : undefined}
                 onLearnMorePermissions={() => openLearnMore("permissions")}

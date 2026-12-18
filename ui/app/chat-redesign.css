@@ -2340,61 +2340,73 @@
 }
 
 /* --------------------------------------------------------------------------
-   2 Â· Console vs Companion mode
+   2 Â· Responsive immersive layout
+   Narrow viewports hide the sidebars automatically and give the chat the full
+   width; the topbar exposes compact bot/thread switchers only there.
    -------------------------------------------------------------------------- */
 
-[data-view-mode="companion"] {
-  --gb-companion-max: 900px;
-}
-
-/* Hide both sidebars (bots .side and threads .tray-main > .threads). The
-   inline widths are neutralised with !important; the 200ms transition makes
-   the chat card grow into the freed space instead of snapping. */
-[data-view-mode="companion"] .side,
-[data-view-mode="companion"] .tray-main > .threads {
-  flex: 0 0 0;
-  width: 0 !important;
-  min-width: 0;
-  padding-inline: 0;
-  border-right: 0;
-  opacity: 0;
-  overflow: hidden;
-  pointer-events: none;
-  transition:
-    width 200ms var(--gb-ease),
-    opacity 200ms var(--gb-ease),
-    padding 200ms var(--gb-ease);
-}
-
-/* Resize handles are dead weight once a panel is gone. */
-[data-view-mode="companion"] .side-handle {
+.topbar-compact-switchers {
   display: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-[data-view-mode="companion"] .tray-main {
-  gap: 0;
-  justify-content: center;
-}
+@media (max-width: 767px) {
+  .side,
+  .tray-main > .threads {
+    flex: 0 0 0;
+    width: 0 !important;
+    min-width: 0;
+    padding-inline: 0;
+    border-right: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
 
-/* Chat centred and docked, respecting notches / home indicators. */
-[data-view-mode="companion"] .tray {
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-}
+  .side-handle {
+    display: none;
+  }
 
-[data-view-mode="companion"] .chat-col {
-  flex: 1 1 auto;
-  width: 100%;
-  max-width: var(--gb-companion-max);
-  margin-inline: auto;
-  transition:
-    max-width 200ms var(--gb-ease),
-    margin 200ms var(--gb-ease);
-}
+  .tray-main {
+    gap: 0;
+    justify-content: center;
+  }
 
-[data-view-mode="companion"] .chat-col > .chat {
-  min-height: 0;
+  .tray {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .chat-col {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 900px;
+    margin-inline: auto;
+  }
+
+  .chat-col > .chat {
+    min-height: 0;
+  }
+
+  .topbar-compact-switchers {
+    display: inline-flex;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar-actions {
+    min-width: 0;
+    gap: 6px !important;
+  }
+
+  .topbar .cloud-active-repo {
+    display: none;
+  }
 }
 
 /* TopBar bot/thread switchers */
@@ -3105,9 +3117,9 @@
 @media (prefers-reduced-motion: reduce) {
   [data-slot="session-group-chevron"],
   [data-slot="session-group-header"],
-  [data-view-mode="companion"] .side,
-  [data-view-mode="companion"] .tray-main > .threads,
-  [data-view-mode="companion"] .chat-col,
+  .side,
+  .tray-main > .threads,
+  .chat-col,
   [data-slot="companion-switcher"],
   [data-slot="companion-switcher-trigger"],
   [data-slot="companion-switcher-chevron"],
@@ -3175,13 +3187,14 @@
 }
 
 @media (max-width: 640px) {
-  [data-view-mode="companion"] .chat-col {
+  .chat-col {
     max-width: 100%;
   }
 
   [data-slot="companion-switcher"],
   [data-slot="companion-switcher-trigger"] {
-    max-width: 170px;
+    max-width: 130px;
+    padding-inline: 9px;
   }
 
   [data-slot="quick-replies"] {
@@ -3535,6 +3548,291 @@
   color: #e4e4e7;
 }
 
+/* Providers (Cloud BYOK) â€” reuses the settings cards with Gamagitos accents. */
+.gb-providers-section {
+  container-type: inline-size;
+  container-name: gb-providers;
+}
+
+.gb-providers-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gb-providers-title-row h3 {
+  margin: 0;
+}
+
+.gb-providers-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.gb-providers-alert,
+.gb-providers-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+.gb-providers-alert {
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.gb-providers-notice {
+  border: 1px solid color-mix(in srgb, var(--brand-leaf) 40%, transparent);
+  background: color-mix(in srgb, var(--brand-leaf) 10%, transparent);
+  color: var(--brand-leaf);
+}
+
+.gb-providers-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@container gb-providers (min-width: 480px) {
+  .gb-providers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gb-provider-card {
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.gb-provider-card.is-connected {
+  border-color: color-mix(in srgb, var(--brand-leaf) 38%, rgba(255, 255, 255, 0.08));
+}
+
+.gb-provider-head {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.gb-provider-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gb-provider-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--brand-sun) 18%, transparent);
+  color: var(--brand-sun);
+}
+
+.gb-provider-card.is-connected .gb-provider-icon {
+  background: color-mix(in srgb, var(--brand-leaf) 16%, transparent);
+  color: var(--brand-leaf);
+}
+
+.gb-provider-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-leaf) 15%, transparent);
+  color: var(--brand-leaf);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.gb-provider-form {
+  display: grid;
+  gap: 6px;
+  padding: 0 16px 14px;
+}
+
+.gb-provider-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.gb-provider-controls {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gb-provider-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f4f4f5;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.gb-provider-input::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+}
+
+.gb-provider-input:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.gb-provider-input:focus-visible {
+  border-color: var(--brand-sun);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-sun) 25%, transparent);
+}
+
+.gb-provider-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gb-provider-save,
+.gb-provider-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.gb-provider-save {
+  flex: none;
+  border: 0;
+  background: var(--brand-sun);
+  color: #161616;
+}
+
+.gb-provider-save:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-sun) 88%, white);
+}
+
+.gb-provider-save:active:not(:disabled),
+.gb-provider-danger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.gb-provider-save:disabled,
+.gb-provider-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gb-provider-save:focus-visible,
+.gb-provider-danger:focus-visible,
+.gb-settings-icon-btn:focus-visible,
+.gb-settings-nav-item:focus-visible {
+  outline: 2px solid var(--brand-sun);
+  outline-offset: 2px;
+}
+
+.gb-provider-danger {
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: transparent;
+  color: var(--danger);
+}
+
+.gb-provider-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.gb-provider-custom {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
+
+.gb-provider-custom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.gb-provider-custom-grid > div {
+  display: grid;
+  gap: 4px;
+}
+
+@container gb-providers (min-width: 480px) {
+  .gb-provider-custom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gb-providers-connected {
+  margin-top: 10px;
+}
+
+.gb-provider-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.gb-provider-ids code {
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4e4e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+@container gb-providers (max-width: 360px) {
+  .gb-provider-controls {
+    flex-direction: column;
+  }
+
+  .gb-provider-save {
+    width: 100%;
+  }
+
+  .gb-providers-connected .gb-settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-provider-card,
+  .gb-provider-input,
+  .gb-provider-save,
+  .gb-provider-danger {
+    transition: none;
+  }
+}
+
 @media (max-width: 680px) {
   .gb-settings-shell {
     flex-direction: column;
@@ -3696,7 +3994,7 @@ bubble:hover [data-slot="msg-time"] { opacity: 1; }
 
 
 /* ==========================================================================
-   AI Elements — DiffFileView + FileTree (GIT-UI-46 / GIT-UI-49)
+   AI Elements ï¿½ DiffFileView + FileTree (GIT-UI-46 / GIT-UI-49)
    ========================================================================== */
 :root {
   --diff-add: color-mix(in srgb, #4ade80 18%, transparent);
@@ -3741,7 +4039,7 @@ html[data-theme="light"] {
 
 
 /* ==========================================================================
-   AI Elements — DiffFileView + FileTree (GIT-UI-46 / GIT-UI-49)
+   AI Elements ï¿½ DiffFileView + FileTree (GIT-UI-46 / GIT-UI-49)
    ========================================================================== */
 :root {
   --diff-add: color-mix(in srgb, #4ade80 18%, transparent);

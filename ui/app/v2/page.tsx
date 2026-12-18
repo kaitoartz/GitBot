@@ -7,5 +7,5 @@ export default function LegacyV2() {
     window.location.replace("/");
   }, []);
 
-  return <a href="/">Open GitBot</a>;
+  return <a href="/">Open Gamagitos</a>;
 }

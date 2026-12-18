@@ -7,10 +7,10 @@ import { MascotDepthDefs } from "./components/mascot-depth";
 
 export const metadata: Metadata = {
   title: {
-    default: "GitBot | Git workflows, simplified",
-    template: "%s | GitBot",
+    default: "Gamagitos | Git workflows, simplified",
+    template: "%s | Gamagitos",
   },
-  description: "GitBot helps teams turn Git workflows into momentum.",
+  description: "Gamagitos helps teams turn Git workflows into momentum.",
   metadataBase: new URL("https://gitbot.example"),
   icons: {
     icon: [

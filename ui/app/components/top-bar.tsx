@@ -6,14 +6,12 @@ import { IconBrandGithub, IconSettings } from "@tabler/icons-react";
 import Logo from "./logo";
 import UserChip from "./user-chip";
 import { DEFAULT_USER_NAME } from "../lib/user-prefs";
-import { formatShortcut } from "../lib/shortcuts";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 import type { Bot } from "../lib/gitbot";
 import type { ThreadFull } from "../lib/gitbot";
 
-export type ViewMode = "console" | "companion";
-
-// Top bar: logo on the left, mode toggle + (in Companion mode) bot/thread
-// switchers, then the passed actions and the user chip on the right.
+// Top bar: logo on the left, compact bot/thread switchers on narrow screens,
+// then the passed actions and the user chip on the right.
 // Presentational only. Pages may pass `actions` (e.g. a theme switch) to
 // render immediately left of the user chip; omitted by default.
 // The chip shows the generic default until the user sets their own name
@@ -24,8 +22,6 @@ export default function TopBar({
   userPhoto = null,
   onProfile,
   className,
-  viewMode = "console",
-  onToggleViewMode,
   bots = [],
   threads = [],
   activeBotId,
@@ -43,8 +39,6 @@ export default function TopBar({
   userPhoto?: string | null;
   onProfile?: () => void;
   className?: string;
-  viewMode?: ViewMode;
-  onToggleViewMode?: () => void;
   bots?: Bot[];
   threads?: ThreadFull[];
   activeBotId?: string | null;
@@ -57,53 +51,44 @@ export default function TopBar({
   onChangeRepo?: () => void;
   onCloudLogout?: () => Promise<void>;
 }) {
-  const modeLabel = viewMode === "companion" ? "Console" : "Companion";
-  const modeTitle =
-    viewMode === "companion"
-      ? `Switch to console mode (${formatShortcut("toggleCompanion")})`
-      : `Switch to companion mode (${formatShortcut("toggleCompanion")})`;
-
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   return (
     <header className={className ? `topbar ${className}` : "topbar"}>
-      <Link href="/" className="logo" aria-label="Go to workspace">
+      <Link href="/" className="logo" aria-label={tr("shell.goWorkspace")}>
         <Logo height={24} />
       </Link>
       <div className="topbar-actions" style={{ gap: 8 }}>
-        <button
-          type="button"
-          data-slot="companion-switcher"
-          aria-label={viewMode === "companion" ? "Switch to console mode" : "Switch to companion mode"}
-          title={modeTitle}
-          onClick={onToggleViewMode}
-        >
-          {modeLabel}
-        </button>
-        {viewMode === "companion" && bots.length > 0 && (
-          <ListSwitcher
-            label="Bot"
-            items={bots.map((b) => ({ id: b.id, label: b.name }))}
-            value={activeBotId ?? null}
-            onSelect={onSelectBot ?? (() => {})}
-          />
-        )}
-        {viewMode === "companion" && threads.length > 0 && (
-          <ListSwitcher
-            label="Thread"
-            items={threads.map((t) => ({ id: t.id, label: t.title }))}
-            value={activeThreadId ?? null}
-            onSelect={onSelectThread ?? (() => {})}
-          />
+        {(bots.length > 0 || threads.length > 0) && (
+          <div className="topbar-compact-switchers">
+            {bots.length > 0 && (
+              <ListSwitcher
+                label={tr("shell.bot")}
+                items={bots.map((b) => ({ id: b.id, label: b.name }))}
+                value={activeBotId ?? null}
+                onSelect={onSelectBot ?? (() => {})}
+              />
+            )}
+            {threads.length > 0 && (
+              <ListSwitcher
+                label={tr("shell.thread")}
+                items={threads.map((thread) => ({ id: thread.id, label: thread.title }))}
+                value={activeThreadId ?? null}
+                onSelect={onSelectThread ?? (() => {})}
+              />
+            )}
+          </div>
         )}
         {actions}
         {cloudUser && (
           <>
             {cloudRepoName && <span className="cloud-active-repo" title={cloudRepoName}>{cloudRepoName}</span>}
             <button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label="Change GitHub repository" title="Change repository">
-              <IconBrandGithub size={16} aria-hidden="true" /><span>Change repo</span>
+              <IconBrandGithub size={16} aria-hidden="true" /><span>{tr("shell.changeRepo")}</span>
             </button>
             <button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`Sign out of GitHub account ${cloudUser.login}`} title="Sign out">
               {cloudUser.avatarUrl ? <img src={cloudUser.avatarUrl} alt="" width={22} height={22} loading="lazy" /> : <span className="cloud-user-initial">{cloudUser.login.slice(0, 1).toUpperCase()}</span>}
-              <span>@{cloudUser.login}</span><span className="cloud-signout-label">Log out</span>
+              <span>@{cloudUser.login}</span><span className="cloud-signout-label">{tr("shell.logout")}</span>
             </button>
           </>
         )}
@@ -112,8 +97,8 @@ export default function TopBar({
             type="button"
             data-slot="companion-switcher"
             onClick={onOpenSettings}
-            title="Settings (Ctrl+,)"
-            aria-label="Open settings"
+            title={`${tr("shell.settings")} (Ctrl+,)`}
+            aria-label={tr("shell.openSettings")}
             style={{ padding: "0 9px" }}
           >
             <IconSettings size={15} stroke={1.8} />
@@ -144,6 +129,8 @@ function ListSwitcher({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
@@ -218,11 +205,11 @@ function ListSwitcher({
                 setHighlight(0);
               }}
               onKeyDown={onInputKeyDown}
-              placeholder={`Search ${label.toLowerCase()}`}
-              aria-label={`Search ${label.toLowerCase()}`}
+              placeholder={`${tr("shell.search")} ${label.toLowerCase()}`}
+              aria-label={`${tr("shell.search")} ${label.toLowerCase()}`}
             />
             {filtered.length === 0 ? (
-              <p className="topbar-switcher-empty">No {label.toLowerCase()} match.</p>
+              <p className="topbar-switcher-empty">{tr("shell.noMatch")}</p>
             ) : (
               filtered.map((item, i) => (
                 <button

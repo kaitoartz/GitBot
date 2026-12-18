@@ -1210,20 +1210,21 @@
 }
 
 /* ------------------------------------------------------------------
-   GIT-UI-11/12: Companion mode — hide the sidebars and dock the
-   chat column at 420px (transition 200ms).
+   Responsive immersive layout: hide both sidebars automatically on
+   narrow viewports and let the chat column take the full width.
    ------------------------------------------------------------------ */
-.v2[data-view-mode="companion"] .side,
-.v2[data-view-mode="companion"] .threads {
-  display: none;
-}
-.v2[data-view-mode="companion"] .chat-col {
-  width: 100%;
-  max-width: 900px;
-  flex: 1 1 auto;
-  margin-inline: auto;
-  min-width: 0;
-  transition: width 200ms ease, max-width 200ms ease;
+@media (max-width: 767px) {
+  .v2 .side,
+  .v2 .threads {
+    display: none;
+  }
+  .v2 .chat-col {
+    width: 100%;
+    max-width: 900px;
+    flex: 1 1 auto;
+    margin-inline: auto;
+    min-width: 0;
+  }
 }
 
 /* ------------------------------------------------------------------

@@ -30,7 +30,7 @@ export default function BotMaker() {
     setNotice('Configuration downloaded');
   }
   return <main className="maker">
-    <header className="maker-header"><a href="/" className="maker-back"><IconArrowLeft size={18} /> GitBot</a><span className="maker-header-label">THE CHARACTER STUDIO</span><button className="maker-export" onClick={download}><IconDownload size={16} /> Export bot</button></header>
+    <header className="maker-header"><a href="/" className="maker-back"><IconArrowLeft size={18} /> Gamagitos</a><span className="maker-header-label">THE CHARACTER STUDIO</span><button className="maker-export" onClick={download}><IconDownload size={16} /> Export bot</button></header>
     <div className="maker-heading"><div><p className="maker-kicker">A LITTLE CHARACTER. A LOT OF PERSONALITY.</p><h1>Make it your bot<span>.</span></h1><p>Choose a shape. Find a mood. Bring your sidekick to life.</p></div><span className="maker-count">{bodies.length} bodies <span>×</span> {expressions.length} expressions</span></div>
     <div className="maker-workspace">
       <aside className="maker-bodies"><div className="maker-section-heading"><h2>01 <span>The shape</span></h2><span>{bodies.length}</span></div><div className="maker-body-grid">

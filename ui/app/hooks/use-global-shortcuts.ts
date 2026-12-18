@@ -22,7 +22,6 @@ const MATCHERS: Record<ShortcutId, ShortcutMatch> = {
   promptHistory:   { meta: true,  shift: true,  key: "p"          },
   copyLastCode:    { meta: true,  shift: true,  key: "c"          },
   newThread:       { meta: true,  shift: false, key: "n"          },
-  toggleCompanion: { meta: true,  shift: false, key: "\\"         },
   searchBots:      { meta: true,  shift: true,  key: "b"          },
   searchThreads:   { meta: true,  shift: true,  key: "t"          },
   openModelPicker: { meta: true,  shift: false, key: "m"          },

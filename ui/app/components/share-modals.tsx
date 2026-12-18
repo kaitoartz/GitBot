@@ -270,7 +270,7 @@ export function ShareModal({
               </span>
               <span className="share-method-copy">
                 <strong>Publish to Marketplace</strong>
-                <span>Make your bot discoverable by the GitBot community.</span>
+                <span>Make your bot discoverable by the Gamagitos community.</span>
               </span>
               <AnimatedActionIcon icon={ArrowRightIcon} className="share-method-arrow" size={17} aria-hidden="true" />
             </button>

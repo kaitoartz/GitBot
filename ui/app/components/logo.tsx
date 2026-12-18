@@ -271,7 +271,7 @@ export function LogoMark({ height = 40 }: { height?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="GitBot mascot"
+      aria-label="Gamagitos mascot"
       className="logo-mark"
     >
       {/* Depth shading (same filter as the mascots): top light, bottom
@@ -296,7 +296,7 @@ export default function Logo({ height = 30 }: { height?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="GitBot"
+      aria-label="Gamagitos"
     >
       <MascotArt frame={frame} f={f} />
       <g fill="var(--logo-ink)">

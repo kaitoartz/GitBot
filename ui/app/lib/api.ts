@@ -8,6 +8,42 @@ export type AuthMe = {
   user?: { login: string; id: number; avatarUrl?: string };
 };
 
+export type CloudProvider = {
+  id: string;
+  label?: string;
+  baseURL?: string;
+};
+
+export type ProviderPreset = {
+  id: string;
+  label: string;
+  baseURL?: string;
+  env?: string;
+};
+
+export function getProviderCatalog() {
+  return req<{ providers: ProviderPreset[] }>("/providers/catalog");
+}
+
+export function getProviders() {
+  return req<{ providers: CloudProvider[] }>("/providers");
+}
+
+export function getCloudKeys() {
+  return req<{ providers: string[] }>("/cloud/keys");
+}
+
+export function saveCloudKey(provider: string, key: string) {
+  return req<{ ok: boolean; providers: string[] }>("/cloud/keys", {
+    method: "POST",
+    body: JSON.stringify({ keys: { [provider]: key } }),
+  });
+}
+
+export function deleteCloudKeys() {
+  return req<{ ok: boolean; providers: string[] }>("/cloud/keys", { method: "DELETE" });
+}
+
 export type GithubRepo = {
   fullName: string;
   name: string;

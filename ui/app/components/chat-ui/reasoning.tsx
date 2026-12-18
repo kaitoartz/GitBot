@@ -137,10 +137,6 @@ function Content({
       {children ?? (
         <>
           {ctx.streaming && <ActivityShimmer label={ctx.activity ?? "Thinking."} />}
-          <div data-slot="reasoning-meta">
-            <Variant />
-            <Duration />
-          </div>
           {text ? <div data-slot="reasoning-text">{text}</div> : null}
         </>
       )}

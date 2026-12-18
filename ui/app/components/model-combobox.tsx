@@ -29,13 +29,20 @@ export default function ModelCombobox({
   const [catalog, setCatalog] = useState<CatalogModel[] | null>(null);
   const [highlight, setHighlight] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const activeProvider = provider.trim() || "magpie";
+
+  // Switching providers invalidates the loaded list: the next open must fetch
+  // the new provider's catalog instead of showing the previous one.
+  useEffect(() => {
+    setCatalog(null);
+  }, [activeProvider]);
 
   // Load the catalog once, on first open. An outage degrades to free-text
   // entry: the list is empty and what the user typed is kept as is.
   useEffect(() => {
     if (!open || catalog !== null) return;
     let alive = true;
-    getModelCatalog(provider).then(
+    getModelCatalog(activeProvider).then(
       (res) => {
         if (alive) setCatalog(res.models);
       },
@@ -46,7 +53,7 @@ export default function ModelCombobox({
     return () => {
       alive = false;
     };
-  }, [open, catalog, provider]);
+  }, [open, catalog, activeProvider]);
 
   // Close on outside mousedown, like any dropdown.
   useEffect(() => {

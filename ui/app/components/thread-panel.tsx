@@ -175,7 +175,7 @@ export default function ThreadPanel({
           </div>
           <p className="thread-local-note">
             <IconDeviceDesktop size={17} stroke={1.7} aria-hidden="true" />
-            <span>These are files and folders on your computer. GitBot uses the selected folder as this thread&apos;s working context.</span>
+            <span>These are files and folders on your computer. Gamagitos uses the selected folder as this thread&apos;s working context.</span>
           </p>
           <div className="thread-folder-picker">
             <button

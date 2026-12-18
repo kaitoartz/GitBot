@@ -68,3 +68,80 @@ Hover containers use `--surface-2`, active/selected containers use
   shadow for depth: `drop-shadow(0 3px 8px rgb(0 0 0 / 0.3))`.
 - Brand colors stay identical in light and dark mode — identity colors
   never change with theme.
+
+---
+
+## Design System contract (GIT-238)
+
+### Fuente de verdad estética
+
+La estética obligatoria es `gb-settings-shell` (settings-modal.tsx +
+chat-redesign.css): cards redondeadas con borde sutil 1px, filas con
+divisores suaves, pills/segmented controls, superficies neutras, sin ruido.
+Gamagitos es SOLO guía estructural de secciones, no se copia su estilo visual.
+
+### Tokens semánticos (globals.css)
+
+Todos los tokens viven en `ui/app/globals.css`, definidos una sola vez para
+los tres temas: `light`, `dark` y `system` (vía `prefers-color-scheme`).
+No redefinir `--brand-*` ni duplicar valores.
+
+| Categoría | Tokens clave | Tema |
+|-----------|-------------|------|
+| Surfaces | `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-active`, `--surface-glass`, `--surface-glass-2` | light / dark / system |
+| Text | `--text`, `--text-2`, `--text-3`, `--muted`, `--faint`, `--placeholder` | light / dark / system |
+| Borders | `--border`, `--border-strong`, `--border-subtle` | light / dark / system |
+| Semantic | `--accent`, `--ok`, `--danger`, `--warn`, `--info` (+ glow variants) | light / dark / system |
+| Brand | `--brand-sun`, `--brand-candy`, `--brand-ember`, `--brand-leaf`, `--brand-sky`, `--brand-honey` | identity (no change) |
+| Typography | `--font-sans`, `--font-mono`, `--text-*` scale | shared |
+| Spacing | `--space-1`..`--space-16` (base 4pt) | shared |
+| Shape | `--radius-sm`..`--radius-full` | shared |
+| Elevation | `--shadow-card`, `--shadow-card-hover`, `--shadow-pop`, `--shadow-drag` | light / dark |
+| Motion | `--duration-*`, `--ease-*`, `--transition-control` | shared |
+
+### Primitivos de botones (ds- prefix en globals.css)
+
+- `ds-btn-primary` — fondo `--text`, color `--bg`, hover opacidad 0.88
+- `ds-btn-secondary` — fondo `--surface-2`, borde 1px `--border`
+- `ds-btn-ghost` — fondo transparente, hover `--surface-2`
+- `ds-btn-danger` — fondo `--danger`, color #fff
+- `ds-btn-icon` — 32x32, fondo `--surface-2`, sin borde visible
+- Estados: `:hover`, `:active` (scale 0.97), `:disabled` (opacidad 0.45), `:focus-visible` (outline 2px `--accent`)
+
+### Inputs y controles
+
+- `ds-input`, `ds-select`, `ds-textarea` — borde 1px `--border`, radius `--radius-full`, focus ring `--accent`
+- `ds-search` — pill con lupa integrada
+- `ds-checkbox`, `ds-radio` — acento `--accent`, disabled opacidad 0.45
+- `ds-switch` — pill 42x24, off `--surface-2` alpha, on `--brand-sun`
+- `ds-btn-seg` — segmented control pill-shaped, activo fondo `--text` color `--bg`
+
+### Feedback y overlays
+
+- `ds-alert-*` (danger/ok/warn/info) — color-mix sobre `--danger`/`--ok`/`--warn`/`--info` al 8% bg, 40% border
+- `ds-toast` — fondo `--surface-active`, borde `--border`, sombra `--shadow-card`
+- `ds-badge-*` (brand/ok/warn/danger/info/ghost) — pill, color-mix sobre token de marca
+- `ds-pill-*` (online/away/offline/working) — status dot + texto
+- `ds-progress` / `ds-progress-indeterminate` — barra 6px, fondo `--surface-2`
+
+### Data display
+
+- `ds-card` — fondo `--surface`, borde 1px `--border`, radius `--radius-md`
+- `ds-avatar` (sm/lg/xl) — círculo, fondo token de marca, iniciales `#16161a`
+- `ds-progress-row` — label + barra + porcentaje
+
+### Página viva
+
+Ruta `/design-system` → `ui/app/components/design-system/showcase.tsx`.
+Muestra todos los componentes reales con switcher Light/Dark/System que
+escribe `data-theme` en `<html>` y persiste en `localStorage` (`gitbot-theme`).
+
+### Propuesta para ui/AGENTS.md (no editar)
+
+Agregar bajo "Conventions for new changes":
+
+> - Los componentes de UI nuevos usan las clases `ds-*` de
+>   `ui/app/globals.css` (estética gb-settings-shell, tokens de
+>   `ui/BRANDING.md`). No definir colores hex nuevos ni duplicar tokens.
+> - La página de referencia del Design System vive en `/design-system`
+>   y muestra todos los primitivos con switcher Light/Dark/System.
