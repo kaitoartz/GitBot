@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { basename, isAbsolute, join, normalize, resolve } from "path";
 import { homedir } from "os";
+import { dataDir } from "./bot-store";
 
 // Skills on disk, as an index a bot can point at. Nothing here copies a skill:
 // the agent reads the SKILL.md itself, so a skill keeps its own relative paths
@@ -78,6 +79,12 @@ export function skillRoots(repoPath?: string): SkillRoot[] {
       { path: join(repo, ".claude", "skills"), source: "repo-claude" },
     );
   }
+  // The cloned mirror of the machine's skills (GIT-227), shared across repos.
+  // Beats the machine's global roots below, loses to the repo's own.
+  roots.push({
+    path: process.env.GITBOT_SKILLS_DIR?.trim() || join(dataDir(), "skills"),
+    source: "mirror",
+  });
   const home = homedir();
   roots.push(
     { path: join(magpieHome(), "library", "skills"), source: "magpie" },

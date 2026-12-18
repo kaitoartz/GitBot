@@ -15,6 +15,7 @@ export default function ModelCombobox({
   onPick,
   placeholder,
   ariaLabel,
+  provider = "magpie",
 }: {
   value: string;
   onChange: (ref: string) => void;
@@ -22,6 +23,7 @@ export default function ModelCombobox({
   onPick?: (ref: string) => void;
   placeholder?: string;
   ariaLabel?: string;
+  provider?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogModel[] | null>(null);
@@ -33,7 +35,7 @@ export default function ModelCombobox({
   useEffect(() => {
     if (!open || catalog !== null) return;
     let alive = true;
-    getModelCatalog("magpie").then(
+    getModelCatalog(provider).then(
       (res) => {
         if (alive) setCatalog(res.models);
       },
@@ -44,7 +46,7 @@ export default function ModelCombobox({
     return () => {
       alive = false;
     };
-  }, [open, catalog]);
+  }, [open, catalog, provider]);
 
   // Close on outside mousedown, like any dropdown.
   useEffect(() => {

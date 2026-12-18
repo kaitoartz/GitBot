@@ -97,6 +97,16 @@ function stripJsonc(text: string): string {
   return clean;
 }
 
+/**
+ * The providers declared in opencode.json / opencode.jsonc, id -> config.
+ * Only the shape; never the apiKey. Exported so GET /providers can fall back to
+ * it when OpenCode's own provider list is unreachable.
+ */
+export function readOpencodeConfigProviders(): Record<string, any> | undefined {
+  const config = readOpencodeConfig();
+  return config?.provider ?? config?.providers;
+}
+
 function readOpencodeConfig(): Record<string, any> | undefined {
   const candidates = configCandidates();
   // OPENCODE_CONFIG, when set, is the user's explicit choice and wins alone.

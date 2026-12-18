@@ -13,6 +13,8 @@ import { existsSync } from "fs";
 import { mkdir } from "fs/promises";
 import { dirname, join, relative, resolve } from "path";
 import { jsonError, jsonOk, parseQuery, readJsonBody, type IRequest, type IResponse } from "./server-common";
+import { dataDir } from "./bot-store";
+import { cleanKeys, mergeUserKeys, listUserKeyProviders, deleteUserKeys } from "./user-keys";
 
 export interface CloudConfig {
   cloudMode: boolean;
@@ -208,6 +210,15 @@ export function parseFullName(fullName: unknown): { owner: string; repo: string 
   return { owner: owner as string, repo: repo as string };
 }
 
+/**
+ * Directory name under `<dataDir>/users/` for one GitHub account. The numeric
+ * id is stable across renames; the login is the fallback for sessions (or
+ * mocks) without one. Same rule as `ghUserId` in server.ts.
+ */
+export function ghUserId(session: Pick<CloudSession, "id" | "login">): string {
+  return session.id ? String(session.id) : session.login.toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
+}
+
 function reposRoot(cfg: CloudConfig, fallback: string): string {
   return cfg.reposRoot ?? resolve(fallback);
 }
@@ -303,7 +314,41 @@ export async function handleCloudRoutes(
   }
 
   if (!cfg.cloudMode) return false;
-  if (!path.startsWith("/auth/") && !path.startsWith("/github/repos")) return false;
+  if (!path.startsWith("/auth/") && !path.startsWith("/github/repos") && !path.startsWith("/cloud/keys")) return false;
+
+  // BYOK keys (GIT-217). Write-only: the key goes in and never comes back out —
+  // responses carry provider ids only, and nothing here is logged.
+  if (path === "/cloud/keys") {
+    const auth = requireSession(req, res, cfg);
+    if (!auth) return true;
+    const ghId = ghUserId(auth.session);
+    if (method === "GET") {
+      jsonOk(res, { providers: listUserKeyProviders(dataDir(), ghId) });
+      return true;
+    }
+    if (method === "DELETE") {
+      deleteUserKeys(dataDir(), ghId);
+      jsonOk(res, { ok: true, providers: [] });
+      return true;
+    }
+    if (method === "POST") {
+      const body = await readJsonBody(req, res);
+      if (body === null) return true;
+      const clean = cleanKeys(body.keys ?? body);
+      if (clean.error || !clean.keys) { jsonError(res, 400, clean.error ?? "Invalid keys"); return true; }
+      try {
+        const providers = mergeUserKeys(dataDir(), ghId, clean.keys);
+        jsonOk(res, { ok: true, providers });
+      } catch (err: any) {
+        // Never echo an arbitrary error message: only the known missing-secret
+        // case gets a specific status; everything else is a generic 500.
+        const noMaster = /MASTER_KEY/.test(String(err?.message));
+        log("key store failed", noMaster ? undefined : err);
+        jsonError(res, noMaster ? 503 : 500, noMaster ? "MASTER_KEY is not configured" : "Could not store keys");
+      }
+      return true;
+    }
+  }
 
   if (method === "GET" && path === "/auth/github") {
     if (!cfg.cloudMode) { jsonError(res, 400, "Cloud mode is not enabled"); return true; }

@@ -1,8 +1,9 @@
 import { execSync, spawn, type ChildProcess } from "child_process";
-import { readFileSync } from "fs";
+import { createHash } from "crypto";
+import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { basename, join } from "path";
-import { bindSession, getThread, updateThread } from "./bot-store";
+import { bindSession, dataDir, getThread, updateThread } from "./bot-store";
 import {
   GROUP_PREFIX,
   classifyError,
@@ -32,6 +33,7 @@ import {
 } from "./usage";
 import { filePartFor, mentionText } from "./attachments";
 import { addTokens, getSpentToday } from "./routing-ledger";
+import { readUserKeys } from "./user-keys";
 
 async function loadOpencodeSdk() {
   const sdk = await import("@opencode-ai/sdk");
@@ -63,6 +65,164 @@ const OPENCODE_PORT = new URL(OPENCODE_URL).port || "4096";
 // finds the port taken — so gitbot stops it on the way out.
 let spawnedServer: ChildProcess | null = null;
 
+// One `opencode serve` per cloud user (GIT-217bis): each has its own port and
+// XDG_DATA_HOME under <dataDir>/users/<ghId>/, so its own keys, SQLite and
+// history never mix with anyone else's. Lazily spawned on first use; local
+// mode never touches this map and keeps the single shared server above.
+interface UserServer {
+  proc: ChildProcess;
+  port: number;
+  url: string;
+}
+const userServers = new Map<string, UserServer>();
+// In-flight spawns, so two concurrent turns for the same user share one process.
+const userServerStarts = new Map<string, Promise<UserServer>>();
+// Same per-user server port range. Above 4100 keeps clear of the shared 4096
+// (and of the usual 4096-4100 tools), 1000 rows is far more than one host needs.
+const USER_PORT_BASE = 4100;
+const USER_PORT_SPAN = 1000;
+
+/** Stable port for a gh id: same user, same port, across restarts. */
+function userPort(ghId: string): number {
+  const h = createHash("sha256").update(String(ghId)).digest();
+  return USER_PORT_BASE + (h.readUInt32BE(0) % USER_PORT_SPAN);
+}
+
+function userServerDir(ghId: string): string {
+  return join(dataDir(), "users", ghId, "opencode-v1-data");
+}
+
+function userServerUrl(ghId: string): string {
+  return `http://127.0.0.1:${userPort(ghId)}`;
+}
+
+/** Is something answering on this URL? ("": answers without version, null: no.) */
+async function serverVersionAt(base: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${base}/config`, { signal: AbortSignal.timeout(1000) });
+    if (!res.ok) return null;
+  } catch {
+    return null;
+  }
+  try {
+    const res = await fetch(`${base}/global/health`, { signal: AbortSignal.timeout(1000) });
+    const health = (await res.json()) as { version?: string };
+    return health.version ?? "";
+  } catch {
+    return "";
+  }
+}
+
+async function waitForServerAt(base: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await serverVersionAt(base)) !== null) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
+/** Pushes the user's stored keys into THEIR opencode server (once per spawn). */
+async function applyUserKeys(ghId: string, base: string): Promise<void> {
+  const keys = readUserKeys(dataDir(), ghId);
+  if (!keys) return;
+  for (const [providerID, key] of Object.entries(keys)) {
+    const r = await fetch(`${base}/auth/${encodeURIComponent(providerID)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "api", key }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) throw new Error(`OpenCode refused the ${providerID} key (HTTP ${r.status})`);
+  }
+}
+
+/**
+ * The user's own `opencode serve`, spawned on first use. Its own port, its own
+ * data dir (SQLite + sessions + auth live there, so `opencode auth login`-style
+ * keys persist in the user's folder). Reuses an already-answering server on the
+ * port, like initAgent does for the shared one.
+ */
+async function ensureUserServer(ghId: string): Promise<UserServer> {
+  const existing = userServers.get(ghId);
+  if (existing) return existing;
+  const inflight = userServerStarts.get(ghId);
+  if (inflight) return inflight;
+  const start = (async (): Promise<UserServer> => {
+    const port = userPort(ghId);
+    const url = userServerUrl(ghId);
+    const dataHome = userServerDir(ghId);
+    mkdirSync(dataHome, { recursive: true });
+    if ((await serverVersionAt(url)) !== null) {
+      const server: UserServer = { proc: null as unknown as ChildProcess, port, url };
+      userServers.set(ghId, server);
+      return server;
+    }
+    const bin = resolveOpencodeBin();
+    if (!bin) throw new Error("No opencode 1.x binary found for the user server");
+    const proc = spawn(bin.bin, ["serve", "--hostname=127.0.0.1", `--port=${port}`], {
+      env: {
+        ...process.env,
+        XDG_DATA_HOME: dataHome,
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfigContent()),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let output = "";
+    proc.stdout?.on("data", (chunk) => { output += String(chunk); });
+    proc.stderr?.on("data", (chunk) => { output += String(chunk); });
+    proc.on("exit", () => {
+      if (userServers.get(ghId)?.proc === proc) userServers.delete(ghId);
+    });
+    if (!(await waitForServerAt(url, 15000))) {
+      try { proc.kill(); } catch {}
+      throw new Error(output.trim().split("\n")[0] || "opencode for user did not start in time");
+    }
+    const server: UserServer = { proc, port, url };
+    userServers.set(ghId, server);
+    return server;
+  })();
+  userServerStarts.set(ghId, start);
+  try {
+    return await start;
+  } finally {
+    userServerStarts.delete(ghId);
+  }
+}
+
+/**
+ * The client for a cloud user's turn: makes sure their server is up and holds
+ * their keys, then hands back a client pointed at their baseUrl. Uses the
+ * per-(user, directory) cache key so a user's clients never resolve against
+ * another user's server.
+ */
+async function getUserClient(ghId: string, directory: string): Promise<any> {
+  const server = await ensureUserServer(ghId);
+  // Re-apply on every call, not only when the client is created: if this user's
+  // opencode process died and was respawned, the cached client still points at
+  // the same port and the fresh server has no auth. PUT /auth is idempotent and
+  // local, so this also picks up a rotated key without a restart.
+  await applyUserKeys(ghId, server.url);
+  const key = `user:${ghId}:${directory}`;
+  if (clientsByDir.has(key)) return clientsByDir.get(key);
+  const { createOpencodeClient } = sdkLoaded;
+  const client = createOpencodeClient({ baseUrl: server.url, directory });
+  clientsByDir.set(key, client);
+  try {
+    const configResult = await client.config.get();
+    const currentConfig = (configResult.data ?? {}) as Record<string, any>;
+    await client.config.update({ body: { ...currentConfig, permission: permissionConfig } });
+  } catch (err: any) {
+    console.warn("  permissions: could not set permission config:", err?.message);
+  }
+  startEventStream(client, directory).catch((err) => {
+    console.error("[gitbot] startEventStream crashed:", err);
+  });
+  startTurnWatchdog();
+  return client;
+}
+
 const permissionConfig = {
   edit: "ask",
   bash: "ask",
@@ -70,6 +230,30 @@ const permissionConfig = {
   doom_loop: "ask",
   external_directory: "ask",
 } as const;
+
+/**
+ * What goes into OPENCODE_CONFIG_CONTENT: the permissions, plus the `mcp` map
+ * from `<dataDir>/mcp.json` when it exists. That file is gitignored and holds
+ * MCP credentials (headers, env), so it is read at spawn and never logged:
+ * its content is passed to the child as-is, in opencode.json's `mcp` shape.
+ */
+function opencodeConfigContent(): Record<string, unknown> {
+  const content: Record<string, unknown> = { permission: permissionConfig };
+  try {
+    const file = join(dataDir(), "mcp.json");
+    if (existsSync(file)) {
+      const parsed = JSON.parse(readFileSync(file, "utf-8"));
+      // Accept either the bare map or a `{ mcp: {...} }` wrapper.
+      const mcp = parsed?.mcp && typeof parsed.mcp === "object" ? parsed.mcp : parsed;
+      if (mcp && typeof mcp === "object" && !Array.isArray(mcp) && Object.keys(mcp).length) {
+        content.mcp = mcp;
+      }
+    }
+  } catch {
+    console.warn("[opencode] mcp.json is unreadable; starting without MCP config");
+  }
+  return content;
+}
 
 export async function initAgent(): Promise<boolean> {
   // The SDK is a hard dependency, so importing it proves nothing about whether
@@ -128,7 +312,7 @@ export async function initAgent(): Promise<boolean> {
         // whose schema migration drops columns 1.x expects (e.g. `project_id`).
         XDG_DATA_HOME: process.env.GITBOT_OPENCODE_DATA_HOME || join(homedir(), ".gitbot", "opencode-v1-data"),
         // The SDK's own launcher passes the permission config this way.
-        OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: permissionConfig }),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfigContent()),
       },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -207,10 +391,15 @@ async function waitForServer(timeoutMs: number): Promise<boolean> {
   return false;
 }
 
-/** Stops the opencode server this gitbot started, if it started one. */
+/** Stops the opencode servers this gitbot started (shared + one per cloud user). */
 export function stopAgent(): void {
   spawnedServer?.kill();
   spawnedServer = null;
+  for (const [ghId, server] of userServers) {
+    try { server.proc?.kill(); } catch {}
+    userServers.delete(ghId);
+  }
+  userServerStarts.clear();
 }
 
 /**
@@ -233,7 +422,8 @@ async function runningServerVersion(): Promise<string | null> {
   }
 }
 
-async function getClientForDir(directory: string): Promise<any> {
+async function getClientForDir(directory: string, ghId?: string): Promise<any> {
+  if (ghId) return getUserClient(ghId, directory);
   if (clientsByDir.has(directory)) return clientsByDir.get(directory);
 
   const { createOpencodeClient } = sdkLoaded;
@@ -296,7 +486,9 @@ export async function runAgent(store: SessionStore): Promise<void> {
     // Inside the try: reaching the opencode server is the first thing that can
     // fail, and a throw here used to escape runAgent entirely, leaving the
     // session pinned to "running" — 409 on every later message, stream never closed.
-    const client = await getClientForDir(store.repoPath);
+    // Cloud mode: a per-user opencode server, with that user's own keys applied
+    // once at spawn (getUserClient). Local mode keeps the shared one.
+    const client = await getClientForDir(store.repoPath, store.cloudUser);
 
     if (!store.sdkSessionId) {
       const repoName = basename(store.repoPath);
@@ -796,7 +988,7 @@ async function failoverFromStreamError(store: SessionStore, err: any): Promise<b
 
   const message = promptErrorMessage(err);
   try {
-    const client = await getClientForDir(store.repoPath);
+    const client = await getClientForDir(store.repoPath, store.cloudUser);
     // The idle/reconcile path may have settled the turn while we connected.
     if (store.status !== "running") return true;
     // Same guard as the retry path: the failed attempt's idle is still in
@@ -960,7 +1152,7 @@ async function escalateRetry(
     // ours, not the model's: rotating on it would skip the model we are
     // handing the turn to.
     store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
-    const client = await getClientForDir(store.repoPath);
+    const client = await getClientForDir(store.repoPath, store.cloudUser);
     try {
       if (store.sdkSessionId) {
         await client.session.abort({ path: { id: store.sdkSessionId } }).catch(() => {});
@@ -1072,8 +1264,8 @@ async function presetAgent(
  * A client for ad-hoc SDK reads from outside the driver (usage seeding, etc.).
  * Reuses the per-directory cache; safe to call repeatedly.
  */
-export async function getOpencodeClientForDir(directory: string = ""): Promise<any> {
-  return getClientForDir(directory);
+export async function getOpencodeClientForDir(directory: string = "", ghId?: string): Promise<any> {
+  return getClientForDir(directory, ghId);
 }
 
 export async function getSessionHistory(sdkSessionId: string, directory: string = ""): Promise<{ id?: string; role: string; content: any[] }[]> {
@@ -1406,7 +1598,7 @@ export async function reconcileTurnStatus(
 ): Promise<boolean> {
   if (!shouldReconcileTurn(store, Date.now(), minAgeMs)) return false;
 
-  const client = await getClientForDir(store.repoPath);
+  const client = await getClientForDir(store.repoPath, store.cloudUser);
   const result = await client.session.status();
   // The map holds active sessions only: an absent id means the session is not
   // busy. `type` is "busy" | "retry" | "idle" on 1.19.x.
@@ -1652,7 +1844,7 @@ async function consumeEventStream(client: any, directory: string) {
                 // The abort reports back as an "Aborted Retry" error: ours, not
                 // the model's. Mark it so it cannot trigger a second rotation.
                 store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
-                void getClientForDir(store.repoPath)
+                void getClientForDir(store.repoPath, store.cloudUser)
                   .then((c) => c.session.abort({ path: { id: store.sdkSessionId! } }))
                   .catch(() => { /* the stream dying is the point */ });
               }

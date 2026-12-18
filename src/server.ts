@@ -51,7 +51,7 @@ import { getModelInfo, initContextLimits } from "./usage";
 import { uiFileFor } from "./static-ui";
 import { refreshAllDynamicGroups } from "./routing";
 import { resolveSkills } from "./skills";
-import { enforceCloudAuth, handleCloudRoutes } from "./cloud-auth";
+import { enforceCloudAuth, handleCloudRoutes, resolveSession, readCloudConfig, ghUserId } from "./cloud-auth";
 
 function checkAuth(req: IRequest, res: IResponse, query: Record<string, string>): boolean {
   const origin = new URL(req.url ?? "http://localhost", "http://localhost").hostname;
@@ -79,6 +79,13 @@ export async function handleRequest(
   // Cloud mode has its own gate; local mode keeps the legacy token check.
   if (!enforceCloudAuth(req, res)) return;
   if (!checkAuth(req, res, query)) return;
+
+  // Cloud mode: the caller's id, for per-user isolation of sessions/threads.
+  // undefined in local mode (no owner concept there).
+  const cloudSession = readCloudConfig().cloudMode ? resolveSession(req, readCloudConfig()) : null;
+  const callerUser = cloudSession?.ok ? ghUserId(cloudSession.session) : undefined;
+  const ownsSession = (s: { cloudUser?: string }) =>
+    !callerUser || !s.cloudUser || s.cloudUser === callerUser;
 
   // CORS preflight
   if (method === "OPTIONS") {
@@ -137,7 +144,7 @@ export async function handleRequest(
     // one in-memory read, no per-bot polling.
     if (method === "GET" && path === "/runs") {
       const runs = [...sessions.values()]
-        .filter((store) => store.status === "running" && !!store.botPreset?.id)
+        .filter((store) => store.status === "running" && !!store.botPreset?.id && ownsSession(store))
         .map((store) => ({
           botId: store.botPreset!.id,
           threadId: store.threadId ?? null,
@@ -193,6 +200,7 @@ export async function handleRequest(
       const store = sessions.get(configId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === configId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
       jsonOk(res, {
         gitbotId: store.gitbotId,
         sessionId: store.sdkSessionId,
@@ -211,6 +219,7 @@ export async function handleRequest(
       const store = sessions.get(statusId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === statusId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
       // A lost `session.idle` would otherwise leave the client polling a turn
       // that already answered. Reconcile lazily: this endpoint is exactly what
       // the UI asks when it wants to know whether to keep spinning.
@@ -235,6 +244,7 @@ export async function handleRequest(
       const store = sessions.get(permsId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === permsId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
       jsonOk(res, { pending: [...store.pendingPermissions.keys()] });
       return;
     }
@@ -245,6 +255,7 @@ export async function handleRequest(
       const store = sessions.get(abortId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === abortId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
       if (store.status !== "running") { jsonOk(res, { ok: true }); return; }
       if (store.agent === "claude-code" && store.abortController) {
         store.abortController.abort();
@@ -298,6 +309,7 @@ export async function handleRequest(
       const store = sessions.get(permBase)
         ?? [...sessions.values()].find(s => s.sdkSessionId === permBase);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
       const body = await readJsonBody(req, res);
       if (body === null) return;
       const { toolUseID, approved, updatedInput } = body;
@@ -438,6 +450,14 @@ export async function handleRequest(
 
       let store = existingId ? sessions.get(existingId) : undefined;
 
+      // Cloud mode: who is asking. BYOK keys are per user, so the session
+      // carries the id and runAgent loads that user's keys before the turn.
+      const cloudUser = callerUser;
+      if (store && !ownsSession(store)) {
+        jsonError(res, 403, "Session belongs to another user");
+        return;
+      }
+
       // Reasoning variant is an OpenCode lever, and only for models that
       // declare it. Validate before the turn starts so a typo is a 400, not
       // a failed prompt. `null` / "" clears it (model default).
@@ -497,10 +517,12 @@ export async function handleRequest(
         if (permissionMode) store.permissionMode = permissionMode as PermissionMode;
         if (threadId) { store.threadId = threadId; store.botPreset = botPreset; }
         store.pendingAttachments = pendingAttachments;
+        if (cloudUser) store.cloudUser = cloudUser;
         emitEvent(store, 'user_prompt', { prompt: userPrompt, ...(variant ? { variant } : {}), ...(storedAttachments.length ? { attachments: storedAttachments } : {}) });
       } else {
         const gitbotId = existingId ?? randomUUID();
         store = createSession(gitbotId, agent, repoPath, model, mode, permissionMode as PermissionMode | undefined, { threadId, preset: botPreset });
+        if (cloudUser) store.cloudUser = cloudUser;
         store.variant = variant;
         if (existingId) {
           store.sdkSessionId = existingId;
@@ -549,6 +571,7 @@ export async function handleRequest(
       const store = sessions.get(sessionId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === sessionId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
 
       const lastSeq = parseInt(req.headers["last-event-id"] as string ?? "0", 10) || 0;
 
@@ -613,6 +636,7 @@ export async function handleRequest(
       const store = sessions.get(sessionId)
         ?? [...sessions.values()].find(s => s.sdkSessionId === sessionId);
       if (!store) { jsonError(res, 404, "Session not found"); return; }
+      if (!ownsSession(store)) { jsonError(res, 403, "Session belongs to another user"); return; }
 
       const body = await readJsonBody(req, res);
       if (body === null) return;

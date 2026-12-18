@@ -38,7 +38,7 @@ import {
 import { buildSessionReport, loadHistoricalUsage, isSeeded, liveMessageIdsOf, getModelInfo, isModelRegistryLoaded } from "./usage";
 import { resolveModelTarget, listRoutingGroups, getRoutingGroup, createRoutingGroup, updateRoutingGroup, deleteRoutingGroup, GROUP_PREFIX, refreshGroupFromSource, upsertProfileGroup, type GroupSource, type RoutingGroup } from "./routing";
 import { getSpentToday, resetModels } from "./routing-ledger";
-import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown, checkModelRegistry, groupRefsByProvider, filterKnownModelRefs } from "./model-catalog";
+import { getProviderCatalog, unknownModelRefs, catalogModelRefs, catalogBreakdown, checkModelRegistry, groupRefsByProvider, filterKnownModelRefs, readOpencodeConfigProviders } from "./model-catalog";
 import { listSkills, listSkillRoots } from "./skills";
 import { listAgentDefinitions, readAgentDefinition, isAgentName, removeGitbotAgent, writeGitbotAgent } from "./agent-defs";
 
@@ -145,6 +145,51 @@ export async function handleBotRoutes(
     const provider = (query.provider ?? "magpie").trim() || "magpie";
     const breakdown = await catalogBreakdown(provider);
     jsonOk(res, breakdown);
+    return true;
+  }
+
+  // GET /providers — the providers OpenCode has really loaded, for pickers
+  // that need more than "magpie". The SDK shape is read loosely (array or map
+  // under `all`/`providers`) and normalized to `{ id, label?, baseURL? }`.
+  // apiKey / key never leave this handler. When OpenCode is not answering,
+  // fall back to what opencode.json declares.
+  if (method === "GET" && path === "/providers") {
+    let list: any[] = [];
+    // Same endpoint client.config.providers() calls. A raw fetch because the
+    // SDK client only exists after initAgent(), and this route must not spawn
+    // OpenCode on its own. A down server falls through to opencode.json.
+    try {
+      const base = process.env.GITBOT_OPENCODE_URL || "http://127.0.0.1:4096";
+      const r = await fetch(`${base}/config/providers`, { signal: AbortSignal.timeout(2000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data: any = await r.json();
+      const raw = data?.providers ?? data?.all ?? data?.data;
+      list = Array.isArray(raw)
+        ? raw
+        : raw && typeof raw === "object"
+          ? Object.entries(raw).map(([id, p]: [string, any]) => ({ id, ...p }))
+          : [];
+    } catch {
+      list = [];
+    }
+    if (!list.length) {
+      const cfg = readOpencodeConfigProviders();
+      if (cfg) {
+        list = Object.entries(cfg).map(([id, p]: [string, any]) => ({ id, ...p }));
+      }
+    }
+    const providers: { id: string; label?: string; baseURL?: string }[] = [];
+    const seen = new Set<string>();
+    for (const p of list) {
+      const id = typeof p?.id === "string" ? p.id.trim() : "";
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const label = typeof p?.name === "string" && p.name.trim() ? p.name.trim() : undefined;
+      const opts = p?.options ?? p?.settings ?? {};
+      const baseURL = typeof opts.baseURL === "string" && opts.baseURL ? opts.baseURL : undefined;
+      providers.push({ id, ...(label ? { label } : {}), ...(baseURL ? { baseURL } : {}) });
+    }
+    jsonOk(res, { providers });
     return true;
   }
 
