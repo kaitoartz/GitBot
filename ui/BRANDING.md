@@ -18,18 +18,31 @@ any color to the UI.
 | `--brand-sky`   | #00A3FE | Links, info                            |
 | `--brand-honey` | #FEA501 | Warnings, pending                      |
 
-## Surfaces (pure grayscale neutrals)
+## Surfaces (pure grayscale / deep charcoal neutrals)
 
-| Token        | Light   | Dark    |
-| ------------ | ------- | ------- |
-| `--bg`        | #F7F7F7 | #121211 |
-| `--surface`   | #FFFFFF | #181818 |
-| `--surface-2` | #F0F0F0 | #202020 |
-| `--surface-active` | #FFFFFF | #242424 |
-| `--text`      | #161616 | #ECECEC |
-| `--muted`     | #717171 | #949494 |
-| `--faint`     | #A1A1A1 | #6B6B6B |
-| `--border`    | #E4E4E4 | #292929 |
+| Token        | Light   | Dark (Deep Charcoal) |
+| ------------ | ------- | -------------------- |
+| `--bg`        | #F7F7F7 | #070708              |
+| `--bg-side`   | #EFEFEF | #121214              |
+| `--surface`   | #FFFFFF | #0E0E10              |
+| `--surface-2` | #F0F0F0 | #18181B              |
+| `--surface-3` | #E6E6E6 | #242429              |
+| `--surface-active` | #FFFFFF | #232327         |
+| `--text`      | #161616 | #F4F4F5              |
+| `--muted`     | #717171 | #8A8A93              |
+| `--faint`     | #A1A1A1 | #63636B              |
+| `--border`    | #E4E4E4 | #1F1F23              |
+
+Radios estándar (`gb-settings-shell` aesthetic): `--radius-sm: 10px`, `--radius-md: 14px` (cards), `--radius-lg: 16px` (contenedores/modales), `--radius-full: 999px` (pills, selects y segmented controls).
+
+## Contrato de Componentes para Agentes (Estándar Polaris / Atlassian)
+
+Todo componente nuevo o rediseñado en `ui/` (ver vista viva en `/design-system`) debe respetar estos 5 pilares:
+1. **Anatomía y Propósito (The Why):** declarar cuándo usar y cuándo NO usar el componente, y sus partes obligatorias (ej. todo modal lleva título + botón de cierre explícito).
+2. **Do / Don't binarios:** máximo un botón primario por vista/modal; verbos en infinitivo/imperativo; prohibido hardcodear colores hex fuera de tokens.
+3. **Edge Cases obligatorios:** definir explícitamente `Loading`, `Empty`, `Error` (sin perder input del usuario) y `Overflow` (truncado + tooltip o salto de línea).
+4. **Accesibilidad (A11y técnico):** navegación por teclado (`Tab`, `Enter`, `Escape`, flechas), roles/ARIA por defecto y restauración de foco al cerrar overlays.
+5. **Guías de Contenido:** Sentence case, microcopy conciso, títulos de alertas sin punto final.
 
 Hover containers use `--surface-2`, active/selected containers use
 `--surface` — no borders or rings on either. Accent (`--accent`),

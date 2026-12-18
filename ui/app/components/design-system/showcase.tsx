@@ -18,6 +18,10 @@ import {
   IconCode,
   IconPalette,
   IconShieldCheck,
+  IconArrowLeft,
+  IconChevronRight,
+  IconCircle,
+  IconGridDots,
 } from "@tabler/icons-react";
 
 type Theme = "light" | "dark" | "system";
@@ -77,6 +81,14 @@ export default function DesignSystemShowcase() {
     <div className="ds-page">
       <header className="ds-page-head">
         <div className="ds-page-head-left">
+          <a
+            href="/"
+            className="gb-settings-pill-btn"
+            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, marginRight: 8 }}
+          >
+            <IconArrowLeft size={15} stroke={1.8} />
+            Volver
+          </a>
           <IconCode size={20} stroke={1.8} className="ds-page-icon" />
           <div>
             <h1 className="ds-page-title">Design System</h1>
@@ -492,6 +504,131 @@ export default function DesignSystemShowcase() {
                   <span className="ds-token-swatch" style={{ background: "var(--surface-2)" }} />
                   <span className="ds-token-value">Semántico</span>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="ds-section">
+          <div className="ds-section-header">
+            <h2 className="ds-section-title">Chat &amp; Agent Steps</h2>
+            <p className="ds-section-desc">
+              Patrón oficial de mensajes de usuario (pill a la derecha), tarjeta de checklist de pasos del agente y línea de ejecución en vivo.
+            </p>
+          </div>
+          <div
+            style={{
+              background: "var(--bg)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-lg)",
+              padding: "20px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "14px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <span
+                style={{
+                  background: "var(--surface-2)",
+                  border: "1px solid var(--border)",
+                  color: "var(--text)",
+                  borderRadius: "999px",
+                  padding: "8px 16px",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                }}
+              >
+                Dale
+              </span>
+            </div>
+            <div
+              style={{
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                padding: "14px 16px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", color: "var(--text)" }}>
+                <IconGridDots size={15} stroke={1.8} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                <span>Revisar tokens actuales y página /design-system</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", color: "var(--text-2)" }}>
+                <IconCircle size={15} stroke={1.6} style={{ color: "var(--faint)", flexShrink: 0 }} />
+                <span>Ajustar tokens carbón profundo y radios 14-16px en globals.css</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", color: "var(--text-2)" }}>
+                <IconCircle size={15} stroke={1.6} style={{ color: "var(--faint)", flexShrink: 0 }} />
+                <span>Blindar contrato de agentes en ui/BRANDING.md y verificar build</span>
+              </div>
+            </div>
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "13px",
+                color: "var(--muted)",
+                paddingLeft: "4px",
+              }}
+            >
+              <span>Running inspect dark/light surface and radius tokens in globals.css</span>
+              <span style={{ color: "var(--faint)", fontVariantNumeric: "tabular-nums" }}>14s</span>
+              <IconChevronRight size={14} stroke={1.8} style={{ color: "var(--faint)" }} />
+            </div>
+          </div>
+        </section>
+
+        <section className="ds-section">
+          <div className="ds-section-header">
+            <h2 className="ds-section-title">Contrato para Agentes (Estándar Polaris / Atlassian)</h2>
+            <p className="ds-section-desc">
+              Reglas inequívocas que todo humano o agente IA debe cumplir al crear o modificar vistas en Gamagitos.
+            </p>
+          </div>
+          <div className="gb-settings-card">
+            <div className="gb-settings-row">
+              <div className="gb-settings-row-meta">
+                <span className="gb-settings-row-label">1. Anatomía y Propósito (The Why)</span>
+                <span className="gb-settings-row-desc">
+                  Define cuándo usar y cuándo NO usar cada componente (ej. Banner para avisos globales; InlineError para validación de campo). Especifica partes obligatorias (todo modal requiere título + botón de cierre explícito).
+                </span>
+              </div>
+            </div>
+            <div className="gb-settings-row">
+              <div className="gb-settings-row-meta">
+                <span className="gb-settings-row-label">2. Reglas Do / Don&apos;t binarias</span>
+                <span className="gb-settings-row-desc">
+                  Do: verbos en infinitivo/imperativo en botones primarios (&quot;Guardar cambios&quot;). Don&apos;t: nunca más de un botón primario por vista o modal; nunca hardcodear hex fuera de tokens.
+                </span>
+              </div>
+            </div>
+            <div className="gb-settings-row">
+              <div className="gb-settings-row-meta">
+                <span className="gb-settings-row-label">3. Manejo de Estados (Edge Cases)</span>
+                <span className="gb-settings-row-desc">
+                  Documenta siempre Loading (skeleton vs spinner y bloqueo de clics), Empty (texto claro + CTA), Error (tono accionable sin perder lo escrito) y Overflow (truncado con ellipsis + tooltip o wrap).
+                </span>
+              </div>
+            </div>
+            <div className="gb-settings-row">
+              <div className="gb-settings-row-meta">
+                <span className="gb-settings-row-label">4. Accesibilidad (A11y técnico)</span>
+                <span className="gb-settings-row-desc">
+                  Teclado completo (Tab, Enter, Escape, flechas), roles/aria-label por defecto y gestión de foco (al cerrar modal/drawer, devolver foco al trigger).
+                </span>
+              </div>
+            </div>
+            <div className="gb-settings-row">
+              <div className="gb-settings-row-meta">
+                <span className="gb-settings-row-label">5. Guías de Contenido (Microcopy)</span>
+                <span className="gb-settings-row-desc">
+                  Sentence case consistente, límites cortos en labels/badges, títulos de alertas sin punto final y terminología unificada en ES/EN.
+                </span>
               </div>
             </div>
           </div>

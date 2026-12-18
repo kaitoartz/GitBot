@@ -104,7 +104,7 @@ export function applyAppearancePrefs(prefs: AppearancePrefs): void {
 
 const NAV_ITEMS: { id: SettingsSection; labelKey: MessageKey; keywords: string }[] = [
   { id: "general", labelKey: "nav.general", keywords: "general workspace view mode console companion responsive layout idioma language" },
-  { id: "appearance", labelKey: "nav.appearance", keywords: "appearance theme dark light contrast font size color accent apariencia tema" },
+  { id: "appearance", labelKey: "nav.appearance", keywords: "appearance theme dark light contrast font size color accent apariencia tema design system" },
   { id: "shortcuts", labelKey: "nav.shortcuts", keywords: "shortcuts keyboard keys ctrl atajos" },
   { id: "notifications", labelKey: "nav.notifications", keywords: "notifications sound mute uisfx bell desktop notificaciones sonido" },
   { id: "models", labelKey: "nav.models", keywords: "models providers magpie routing modelos" },
@@ -645,6 +645,27 @@ export default function SettingsModal({
                       <IconVolume size={14} stroke={1.8} />
                       {tr("notifications.play")}
                     </button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="gb-settings-section">
+                <h3>Design System</h3>
+                <div className="gb-settings-card">
+                  <div className="gb-settings-row">
+                    <div className="gb-settings-row-copy">
+                      <div className="gb-settings-row-title">Gamagitos Design System</div>
+                      <div className="gb-settings-row-desc">
+                        Tokens, componentes, estados y contrato visual en vivo (/design-system).
+                      </div>
+                    </div>
+                    <a
+                      href="/design-system"
+                      className="gb-settings-pill-btn"
+                      style={{ textDecoration: "none" }}
+                    >
+                      Abrir →
+                    </a>
                   </div>
                 </div>
               </section>

@@ -127,8 +127,8 @@
   /* ================================== */
   /* SHAPE (radius)                     */
   /* ================================== */
-  --radius-sm: 9px;
-  --radius-md: 13px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-2xl: 24px;
@@ -163,31 +163,31 @@
   /* ================================== */
   /* SURFACES (base layer, core UI)     */
   /* ================================== */
-  --bg: #121211;
-  --bg-side: #1a1a19;
-  --surface: #181818;
-  --surface-2: #202020;
-  --surface-3: #2a2a2a;
-  --surface-active: #242424;
-  --surface-glass: rgba(24, 24, 24, 0.7);
-  --surface-glass-2: rgba(24, 24, 24, 0.4);
+  --bg: #070708;
+  --bg-side: #121214;
+  --surface: #0e0e10;
+  --surface-2: #18181b;
+  --surface-3: #242429;
+  --surface-active: #232327;
+  --surface-glass: rgba(14, 14, 16, 0.78);
+  --surface-glass-2: rgba(14, 14, 16, 0.45);
 
   /* ================================== */
   /* TEXT (hierarchy, readability)      */
   /* ================================== */
-  --text: #ececec;
-  --text-2: #f5f5f5;
-  --text-3: #dcdcdc;
-  --muted: #949494;
-  --faint: #6b6b6b;
-  --placeholder: #525252;
+  --text: #f4f4f5;
+  --text-2: #e4e4e7;
+  --text-3: #a1a1aa;
+  --muted: #8a8a93;
+  --faint: #63636b;
+  --placeholder: #52525b;
 
   /* ================================== */
   /* BORDERS & DIVIDERS                 */
   /* ================================== */
-  --border: #292929;
-  --border-strong: #3d3d3d;
-  --border-subtle: #1f1f1f;
+  --border: #1f1f23;
+  --border-strong: #2e2e34;
+  --border-subtle: #16161a;
 
   /* ================================== */
   /* SEMANTIC COLORS                    */
@@ -253,8 +253,8 @@
   /* ================================== */
   /* SHAPE (radius)                     */
   /* ================================== */
-  --radius-sm: 9px;
-  --radius-md: 13px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-2xl: 24px;
@@ -291,31 +291,31 @@
     /* ================================== */
     /* SURFACES (base layer, core UI)     */
     /* ================================== */
-    --bg: #121211;
-    --bg-side: #1a1a19;
-    --surface: #181818;
-    --surface-2: #202020;
-    --surface-3: #2a2a2a;
-    --surface-active: #242424;
-    --surface-glass: rgba(24, 24, 24, 0.7);
-    --surface-glass-2: rgba(24, 24, 24, 0.4);
+    --bg: #070708;
+    --bg-side: #121214;
+    --surface: #0e0e10;
+    --surface-2: #18181b;
+    --surface-3: #242429;
+    --surface-active: #232327;
+    --surface-glass: rgba(14, 14, 16, 0.78);
+    --surface-glass-2: rgba(14, 14, 16, 0.45);
 
     /* ================================== */
     /* TEXT (hierarchy, readability)      */
     /* ================================== */
-    --text: #ececec;
-    --text-2: #f5f5f5;
-    --text-3: #dcdcdc;
-    --muted: #949494;
-    --faint: #6b6b6b;
-    --placeholder: #525252;
+    --text: #f4f4f5;
+    --text-2: #e4e4e7;
+    --text-3: #a1a1aa;
+    --muted: #8a8a93;
+    --faint: #63636b;
+    --placeholder: #52525b;
 
     /* ================================== */
     /* BORDERS & DIVIDERS                 */
     /* ================================== */
-    --border: #292929;
-    --border-strong: #3d3d3d;
-    --border-subtle: #1f1f1f;
+    --border: #1f1f23;
+    --border-strong: #2e2e34;
+    --border-subtle: #16161a;
 
     /* ================================== */
     /* SEMANTIC COLORS                    */
