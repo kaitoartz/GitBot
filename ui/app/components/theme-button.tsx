@@ -5,6 +5,8 @@ import { MoonIcon } from "@animateicons/react/lucide/moon-icon";
 import { SunIcon } from "@animateicons/react/lucide/sun-icon";
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Theme = "light" | "dark";
 
@@ -29,19 +31,29 @@ export default function ThemeButton() {
     setTheme(next);
   }
 
+  const label = `Switch to ${theme === "dark" ? "light" : "dark"} mode`;
+
   return (
-    <button
-      type="button"
-      className="theme-btn"
-      onClick={toggle}
-      aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-      data-tip={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-    >
-      {theme === "dark" ? (
-        <AnimatedActionIcon icon={SunIcon} size={18} aria-hidden="true" />
-      ) : (
-        <AnimatedActionIcon icon={MoonIcon} size={18} aria-hidden="true" />
-      )}
-    </button>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              className="theme-btn"
+              onClick={toggle}
+              aria-label={label}
+            />
+          }
+        >
+          {theme === "dark" ? (
+            <AnimatedActionIcon icon={SunIcon} size={18} aria-hidden="true" />
+          ) : (
+            <AnimatedActionIcon icon={MoonIcon} size={18} aria-hidden="true" />
+          )}
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

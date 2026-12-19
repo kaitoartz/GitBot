@@ -11,6 +11,8 @@ import { PencilIcon } from "@animateicons/react/lucide/pencil-icon";
 import { TrashIcon } from "@animateicons/react/lucide/trash-icon";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 // Queued-message tray: a single compact card docked above the composer,
 // speaking the composer's own visual language (surface, border, radius,
@@ -94,15 +96,15 @@ export default function QueueTray({
       role="status"
       aria-label="Queued message"
     >
-      <span className="queue-tray-icon" aria-hidden="true">
+      <Badge variant="secondary" className="queue-tray-icon" aria-hidden="true">
         <AnimatedActionIcon icon={CornerUpLeftIcon} size={14} />
-      </span>
+      </Badge>
       <span className="queue-tray-text" title={shown}>
         {shown}
       </span>
       <span className="queue-tray-acts">
         {/* Steering disabled — kept for reference.
-        <button
+        <Button
           type="button"
           className="queue-steer"
           onClick={onSteer}
@@ -110,9 +112,9 @@ export default function QueueTray({
         >
           <AnimatedActionIcon icon={ArrowRightIcon} size={13} aria-hidden="true" />
           Steer
-        </button>
+        </Button>
         */}
-        <button
+        <Button
           type="button"
           className="queue-icon-btn"
           onClick={onDiscard}
@@ -120,8 +122,8 @@ export default function QueueTray({
           data-tip="Discard"
         >
           <AnimatedActionIcon icon={TrashIcon} size={13} aria-hidden="true" />
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           className="queue-icon-btn"
           onClick={() => setMenu((v) => !v)}
@@ -131,11 +133,11 @@ export default function QueueTray({
           data-tip="More options"
         >
           <AnimatedActionIcon icon={EllipsisIcon} size={14} aria-hidden="true" />
-        </button>
+        </Button>
       </span>
       {menu && (
         <>
-          <button
+          <Button
             type="button"
             className="menu-scrim"
             onClick={() => setMenu(false)}
@@ -143,7 +145,7 @@ export default function QueueTray({
             tabIndex={-1}
           />
           <div className="queue-menu" role="menu" aria-label="Queued message options">
-            <button
+            <Button
               type="button"
               role="menuitem"
               onClick={() => {
@@ -153,15 +155,15 @@ export default function QueueTray({
             >
               <AnimatedActionIcon icon={PencilIcon} size={14} aria-hidden="true" />
               Edit in composer
-            </button>
-            <button type="button" role="menuitem" onClick={copyFull}>
+            </Button>
+            <Button type="button" role="menuitem" onClick={copyFull}>
               {copied ? (
                 <AnimatedActionIcon icon={CheckIcon} size={14} aria-hidden="true" />
               ) : (
                 <AnimatedActionIcon icon={CopyIcon} size={14} aria-hidden="true" />
               )}
               {copied ? "Copied" : "Copy full message"}
-            </button>
+            </Button>
           </div>
         </>
       )}

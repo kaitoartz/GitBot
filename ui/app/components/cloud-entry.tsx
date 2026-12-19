@@ -164,20 +164,21 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
           </div>
           <label className="cloud-search">
             <IconSearch size={18} aria-hidden="true" />
-            <input ref={searchRef} type="search" name="repositories" autoComplete="off" placeholder="Search repositories…" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <span className="sr-only">Search repositories</span>
+            <input ref={searchRef} type="search" name="repositories" autoComplete="off" placeholder="Search repositories…" value={query} onChange={(event) => setQuery(event.target.value)} aria-controls="cloud-repo-list" />
           </label>
           {repoError && <div className="cloud-error" role="alert">{repoError} <button type="button" onClick={() => { setQuery(""); setPickerOpen(false); requestAnimationFrame(() => setPickerOpen(true)); }}>Try again</button></div>}
-          <div className="cloud-repo-list" aria-live="polite" aria-busy={reposLoading}>
+          <div className="cloud-repo-list" id="cloud-repo-list" role="list" aria-live="polite" aria-busy={reposLoading}>
             {reposLoading ? Array.from({ length: 4 }, (_, index) => <div className="cloud-repo-skeleton" key={index} aria-hidden="true" />) : repos.length === 0 ? (
               <p className="cloud-empty">No repositories found under your GitHub account.</p>
             ) : repos.map((item) => (
-              <article className="cloud-repo-row" key={item.fullName}>
+              <article className="cloud-repo-row" key={item.fullName} role="listitem">
                 <div className="cloud-repo-icon" aria-hidden="true"><IconBrandGithub size={19} /></div>
                 <div className="cloud-repo-copy">
                   <strong title={item.fullName}>{item.fullName}</strong>
                   <span>{item.private ? <><IconLock size={13} aria-hidden="true" /> Private</> : <><IconLockOpen size={13} aria-hidden="true" /> Public</>}<i aria-hidden="true">·</i>{item.defaultBranch}</span>
                 </div>
-                <button type="button" className="cloud-open-button" onClick={() => chooseRepo(item)} disabled={opening !== null}>
+                <button type="button" className="cloud-open-button" onClick={() => chooseRepo(item)} disabled={opening !== null} aria-label={`${item.cloned ? "Sync" : "Open"} ${item.fullName}`}>
                   {opening === item.fullName ? <><span className="cloud-spinner" aria-hidden="true" />{item.cloned ? "Opening…" : "Cloning…"}</> : item.cloned ? "Sync" : "Open"}
                 </button>
               </article>

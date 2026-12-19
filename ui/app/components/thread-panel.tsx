@@ -26,6 +26,8 @@ import {
 } from "../lib/api";
 import type { Bot, ThreadFull } from "../lib/gitbot";
 import { defaultMascotFor, type AvatarPref } from "../lib/avatar-prefs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const AGENT_OPTIONS = [
   { id: "claude-code", label: "Claude Code" },
@@ -178,7 +180,7 @@ export default function ThreadPanel({
             <span>These are files and folders on your computer. Gamagitos uses the selected folder as this thread&apos;s working context.</span>
           </p>
           <div className="thread-folder-picker">
-            <button
+            <Button
               type="button"
               className="pathbar"
               title={current?.path ?? ""}
@@ -196,7 +198,7 @@ export default function ThreadPanel({
               {folderBrowserOpen
                 ? <IconChevronUp className="pathbar-chevron" size={17} stroke={1.7} aria-hidden="true" />
                 : <IconChevronDown className="pathbar-chevron" size={17} stroke={1.7} aria-hidden="true" />}
-            </button>
+            </Button>
             {folderBrowserOpen && (
               <div className="folder-browser-body">
                 {current && (
@@ -213,7 +215,7 @@ export default function ThreadPanel({
                   </div>
                   {error && <p className="chat-error">{error}</p>}
                   {!error && current && current.parent && (
-                    <button
+                    <Button
                       type="button"
                       className="thread-row pick-row"
                       disabled={loading}
@@ -221,10 +223,10 @@ export default function ThreadPanel({
                     >
                       <span className="pick-row-icon" aria-hidden="true"><IconArrowUp size={18} stroke={1.7} /></span>
                       <span className="pick-row-name">..</span>
-                    </button>
+                    </Button>
                   )}
                   {!error && current?.dirs.map((d) => (
-                    <button
+                    <Button
                       key={d.path}
                       type="button"
                       className="thread-row pick-row"
@@ -234,7 +236,7 @@ export default function ThreadPanel({
                       <span className="pick-row-icon" aria-hidden="true"><IconFolder size={18} stroke={1.7} /></span>
                       <span className="pick-row-name">{d.name}</span>
                       <IconChevronRight className="pick-row-arrow" size={17} stroke={1.7} aria-hidden="true" />
-                    </button>
+                    </Button>
                   ))}
                   {!error && current && !current.dirs.length && (
                     <p className="pick-empty">No subfolders here.</p>
@@ -261,7 +263,7 @@ export default function ThreadPanel({
                 key={option.id}
                 className={option.id === agent ? "thread-agent-option selected" : "thread-agent-option"}
               >
-                <input
+                <Input
                   type="radio"
                   name="thread-agent"
                   value={option.id}
@@ -282,7 +284,7 @@ export default function ThreadPanel({
         </section>
 
         <footer className="pick-acts">
-          <button
+          <Button
             type="button"
             className="btn-ghost"
             title="Run where the CLI was started (or the bot's directory)"
@@ -290,19 +292,19 @@ export default function ThreadPanel({
             onClick={() => pick(null)}
           >
             Use default
-          </button>
+          </Button>
           <div className="spacer" />
-          <button type="button" className="btn-secondary" disabled={creating} onClick={onClose}>
+          <Button type="button" className="btn-secondary" disabled={creating} onClick={onClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             className="btn-primary"
             disabled={!current || loading || creating || installed === null || agentMissing}
             onClick={() => current && pick(current.path)}
           >
             {creating ? "Creating…" : "Create thread"}
-          </button>
+          </Button>
         </footer>
       </div>
     </div>
@@ -327,7 +329,7 @@ function JumpChip({
   onJump: (path: string) => void;
 }) {
   return (
-    <button
+    <Button
       type="button"
       className={active ? "jump-chip selected" : "jump-chip"}
       title={path}
@@ -341,6 +343,6 @@ function JumpChip({
         <small>{hint}</small>
       </span>
       {active && <IconCheck className="jump-chip-check" size={16} stroke={2} aria-hidden="true" />}
-    </button>
+    </Button>
   );
 }

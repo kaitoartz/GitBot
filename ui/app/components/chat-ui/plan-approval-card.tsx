@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { IconCircleCheck, IconShieldCheck } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
 
 
 export default function PlanApprovalCard({
@@ -58,29 +59,29 @@ export default function PlanApprovalCard({
       <div className="gb-plan-foot">
         <div className="gb-plan-actions">
           {onView ? (
-            <button type="button" className="gb-plan-btn" onClick={onView}>
+            <Button type="button" className="gb-plan-btn" onClick={onView}>
               View
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             type="button"
             className="gb-plan-btn gb-plan-btn--deny"
             onClick={onDeny}
           >
             No aprobar
-          </button>
+          </Button>
           {onApproveAll ? (
-            <button
+            <Button
               type="button"
               className="gb-plan-btn"
               onClick={onApproveAll}
               title="Aprobar y activar modo YOLO (no volver a pedir permiso)"
             >
               Aprobar todo (YOLO)
-            </button>
+            </Button>
           ) : null}
         </div>
-        <button
+        <Button
           type="button"
           className="gb-plan-btn gb-plan-btn--approve"
           onClick={onApprove}
@@ -88,7 +89,7 @@ export default function PlanApprovalCard({
         >
           Aprobar
           <kbd>Ctrl+Enter</kbd>
-        </button>
+        </Button>
       </div>
     </div>
   );

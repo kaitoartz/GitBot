@@ -4,6 +4,7 @@ import AnimatedActionIcon from "./animated-action-icon";
 import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { createPortal } from "react-dom";
 import { IconBolt } from "@tabler/icons-react";
 import DiffViewer from "./diff-viewer";
@@ -54,14 +55,14 @@ export function ActionRow({
   return (
     <div className="act-row">
       {multi && !archived ? (
-        <button
+        <Button
           type="button"
           className="act-head"
           onClick={onToggle}
           aria-expanded={open}
         >
           {head}
-        </button>
+        </Button>
       ) : (
         <div className="act-head static">{head}</div>
       )}
@@ -139,7 +140,7 @@ export default function RunSummary({
 
   return (
     <div className="run-card">
-      <button
+      <Button
         type="button"
         className="run-head"
         onClick={() => setOpen((v) => !v)}
@@ -151,7 +152,7 @@ export default function RunSummary({
           className={open ? "act-chev open" : "act-chev"}
         />
         <span className="tabular-nums">{header}</span>
-      </button>
+      </Button>
       <div className={open ? "run-body open" : "run-body"}>
         <div className="run-clip">
           {groups.map((g) => (
@@ -174,7 +175,7 @@ export default function RunSummary({
                   onMouseEnter={openPreview(f)}
                   onMouseLeave={closePreview(f)}
                 >
-                  <button
+                  <Button
                     type="button"
                     className="file-chip"
                     style={{ animationDelay: `${i * 80}ms` }}
@@ -185,7 +186,7 @@ export default function RunSummary({
                     onClick={() => setDiffOpen(true)}
                   >
                     <span>{f}</span>
-                  </button>
+                  </Button>
                 </span>
               ))}
             </div>

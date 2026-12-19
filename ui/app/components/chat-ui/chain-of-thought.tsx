@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import TextShimmer from "./text-shimmer";
+import { Button } from "@/components/ui/button";
 
 export type CotStep = {
   id: string;
@@ -27,7 +28,7 @@ export default function ChainOfThought({
 
   return (
     <div data-slot="chain-of-thought">
-      <button
+      <Button
         type="button"
         data-slot="cot-trigger"
         aria-expanded={open}
@@ -66,7 +67,7 @@ export default function ChainOfThought({
         >
           <path d="M4 2.5L7.5 6 4 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-      </button>
+      </Button>
 
       {open && steps.length > 0 && (
         <div role="list">

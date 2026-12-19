@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { IconChevronDown, IconFile } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
 
 /* ─── helpers ───────────────────────────────────────────────────────────── */
 
@@ -346,7 +347,7 @@ function ChatSourcesTrigger({
 }: ComponentProps<"button"> & { children?: ReactNode }) {
   const { open, toggle, disabled, triggerId, contentId } = useChatSourcesCtx();
   return (
-    <button
+    <Button
       id={triggerId}
       type="button"
       data-slot="chat-sources-trigger"
@@ -364,7 +365,7 @@ function ChatSourcesTrigger({
         stroke={2}
         aria-hidden="true"
       />
-    </button>
+    </Button>
   );
 }
 

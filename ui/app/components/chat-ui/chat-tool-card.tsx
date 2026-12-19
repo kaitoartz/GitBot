@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 const TRUNCATE_CHARS = 320;
 
@@ -81,7 +82,7 @@ export default function ChatToolCard({
       data-open={open ? "true" : "false"}
       data-status={status}
     >
-      <button
+      <Button
         type="button"
         data-slot="chat-tool-card-trigger"
         aria-expanded={open}
@@ -107,7 +108,7 @@ export default function ChatToolCard({
         >
           <path d="M3.5 5.25L7 8.75l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-      </button>
+      </Button>
 
       <div data-slot="chat-tool-card-body-wrap">
         <div data-slot="chat-tool-card-body">
@@ -123,7 +124,7 @@ export default function ChatToolCard({
                 {inputExpanded ? inputData : inputShown}
               </pre>
               {inputTruncated && !inputExpanded && (
-                <button
+                <Button
                   type="button"
                   onClick={() => setInputExpanded(true)}
                   style={{
@@ -138,7 +139,7 @@ export default function ChatToolCard({
                   }}
                 >
                   Expand
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -155,7 +156,7 @@ export default function ChatToolCard({
                 {outputExpanded ? outputData : outputShown}
               </pre>
               {outputTruncated && !outputExpanded && (
-                <button
+                <Button
                   type="button"
                   onClick={() => setOutputExpanded(true)}
                   style={{
@@ -170,14 +171,14 @@ export default function ChatToolCard({
                   }}
                 >
                   Expand
-                </button>
+                </Button>
               )}
             </div>
           )}
 
           {copyTarget && (
             <div style={{ marginTop: "10px", display: "flex", justifyContent: "flex-end" }}>
-              <button
+              <Button
                 type="button"
                 data-slot="code-copy"
                 data-copied={copied ? "true" : "false"}
@@ -194,7 +195,7 @@ export default function ChatToolCard({
                 }}
               >
                 {copied ? "Copied!" : "Copy"}
-              </button>
+              </Button>
             </div>
           )}
         </div>

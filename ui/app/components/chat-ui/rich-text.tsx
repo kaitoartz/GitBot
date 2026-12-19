@@ -9,6 +9,7 @@ import { ChatSource, ChatSources } from "./chat-source";
 import { parseMarketplaceListing, type MarketplaceListing } from "../../lib/marketplace-publish";
 import { getCodeLanguage, tokenizeJson, copyTextSafe } from "../../lib/markdown-plugins";
 import React from "react";
+import { Button } from "@/components/ui/button";
 
 function MarketplaceListingCard({ listing, color }: { listing: MarketplaceListing; color?: string }) {
   const mascot = typeof listing.mascot === "string" ? listing.mascot : listing.mascot?.body;
@@ -68,8 +69,8 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
     <pre data-slot="code-block" data-lines={showLines ? "true" : "false"}>
       <div data-slot="code-header">
         <span data-slot="code-lang">{language}</span>
-        <button type="button" data-slot="code-copy" data-copied={copied ? "true" : "false"} onClick={() => { void copyTextSafe(code).then((ok) => { if (!ok) return; setCopied(true); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 1500); }); }}>{copied ? "Copied!" : "Copy"}</button>
-        <button type="button" data-slot="code-lines" aria-pressed={showLines} onClick={() => setShowLines((v) => { const next = !v; try { localStorage.setItem("gitbot:code-line-numbers", String(next)); } catch { void 0; } return next; })}>Lines</button>
+        <Button type="button" data-slot="code-copy" data-copied={copied ? "true" : "false"} onClick={() => { void copyTextSafe(code).then((ok) => { if (!ok) return; setCopied(true); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 1500); }); }}>{copied ? "Copied!" : "Copy"}</Button>
+        <Button type="button" data-slot="code-lines" aria-pressed={showLines} onClick={() => setShowLines((v) => { const next = !v; try { localStorage.setItem("gitbot:code-line-numbers", String(next)); } catch { void 0; } return next; })}>Lines</Button>
       </div>
       <code>
         {lines.map((line, i) => (

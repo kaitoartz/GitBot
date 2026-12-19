@@ -87,6 +87,9 @@ import RunSummary, { ActionRow } from "./run-summary";
 import QueueTray from "./queue-tray";
 import Context from "./chat-ui/context";
 import { StoppedRun } from "./chat-ui/stopped-run";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 
 // Ordered segments: text and tool calls interleave exactly as they
 // arrived, so a turn reads text → tool → text → tool instead of all
@@ -372,7 +375,7 @@ function SubagentCard({
   const [open, setOpen] = useState(true);
   return (
     <div className={`subagent-card ${status}`}>
-      <button
+      <Button
         type="button"
         className="subagent-head"
         onClick={() => setOpen((v) => !v)}
@@ -390,7 +393,7 @@ function SubagentCard({
           aria-hidden="true"
           className={open ? "act-swap open" : "act-swap"}
         />
-      </button>
+      </Button>
       {open && (
         <div className="subagent-body">
           {text?.trim() ? (
@@ -415,13 +418,13 @@ function SubagentCard({
             {typeof cost === "number" && cost > 0 ? <span>${cost.toFixed(4)}</span> : null}
             {tokens ? <span>{tokens.toLocaleString()} tokens</span> : null}
             {childSessionId && onTranscript ? (
-              <button
+              <Button
                 type="button"
                 className="subagent-link"
                 onClick={() => onTranscript(childSessionId)}
               >
                 View transcript
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -447,9 +450,9 @@ function SubagentTranscript({
     <div className="subagent-panel" role="dialog" aria-label={`${title} transcript`}>
       <header className="subagent-panel-head">
         <b>{title}</b>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close transcript">
+        <Button type="button" className="icon-btn" onClick={onClose} aria-label="Close transcript">
           <XIcon size={15} aria-hidden="true" />
-        </button>
+        </Button>
       </header>
       <div className="subagent-panel-body">
         {loading ? <LoadingState label="Loading transcript" variant="Drive" /> : null}
@@ -637,7 +640,7 @@ function SetupIntro({
         <p>{setup.instructions}</p>
       </details>
       {!threadReady && !paused && (
-        <button
+        <Button
           type="button"
           className="btn-secondary btn-compact setup-retry"
           onClick={setup.onRetry}
@@ -645,7 +648,7 @@ function SetupIntro({
         >
           <AnimatedActionIcon icon={RefreshCwIcon} size={14} aria-hidden="true" />
           {setup.retrying ? "Starting setup" : "Try setup again"}
-        </button>
+        </Button>
       )}
     </header>
   );
@@ -2426,7 +2429,7 @@ export default function Chat({
       {onShare && <ShareDropdown open={activeMenu === "share"} onOpenChange={setShareOpen} onShare={onShare} />}
       {(onOpenBot || onNewThread) && (
         <div className="chat-toolbar-action">
-          <button
+          <Button
             ref={moreButtonRef}
             type="button"
             className={`icon-btn${activeMenu === "more" ? " is-active" : ""}`}
@@ -2438,27 +2441,27 @@ export default function Chat({
             data-tip="More options"
           >
             <AnimatedActionIcon icon={EllipsisIcon} size={18} aria-hidden="true" />
-          </button>
+          </Button>
           {activeMenu === "more" && (
             <div ref={menuRef} id="chat-more-menu" className="chat-options-menu" role="menu" aria-label="Chat options" onKeyDown={moveMenuFocus}>
               {onOpenBot && (
-                <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenBot(); }}>
+                <Button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenBot(); }}>
                   <AnimatedActionIcon icon={UserIcon} size={15} aria-hidden="true" />
                   <span className="chat-menu-label">View bot profile</span>
-                </button>
+                </Button>
               )}
               {onNewThread && (
-                <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onNewThread(); }}>
+                <Button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onNewThread(); }}>
                   <AnimatedActionIcon icon={MessageSquarePlusIcon} size={15} aria-hidden="true" />
                   <span className="chat-menu-label">New conversation</span>
-                </button>
+                </Button>
               )}
             </div>
           )}
         </div>
       )}
       {activeMenu === "more" && (
-        <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close menu" tabIndex={-1} />
+        <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close menu" tabIndex={-1} />
       )}
     </div>
   );
@@ -2500,10 +2503,10 @@ export default function Chat({
                 <p>Choose a folder, then tell <BotName color={botAvatar?.color}>{botName}</BotName> what you’d like help with.</p>
               </div>
               {onNewThread && (
-                <button type="button" className="btn-primary" onClick={onNewThread}>
+                <Button type="button" className="btn-primary" onClick={onNewThread}>
                   <AnimatedActionIcon icon={MessageSquarePlusIcon} size={16} aria-hidden="true" />
                   New conversation
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -2513,7 +2516,7 @@ export default function Chat({
   }
 
   const jumpLatest = !stuck && (
-    <button
+    <Button
       type="button"
       className="jump-latest"
       onClick={() => {
@@ -2529,7 +2532,7 @@ export default function Chat({
     >
       <AnimatedActionIcon icon={ArrowDownIcon} size={15} aria-hidden="true" />
       Latest
-    </button>
+    </Button>
   );
 
   return (
@@ -2559,9 +2562,9 @@ export default function Chat({
         {historyError && (
           <p className="chat-error">
             {historyError}{" "}
-            <button type="button" onClick={() => thread && loadHistory(thread.id)}>
+            <Button type="button" onClick={() => thread && loadHistory(thread.id)}>
               Retry
-            </button>
+            </Button>
           </p>
         )}
         {!loading &&
@@ -2616,12 +2619,12 @@ export default function Chat({
                     aria-label="Edit message"
                   />
                   <div className="edit-inline-acts">
-                    <button type="button" className="btn-primary btn-compact" onClick={() => void sendEdit()}>
+                    <Button type="button" className="btn-primary btn-compact" onClick={() => void sendEdit()}>
                       Send
-                    </button>
-                    <button type="button" className="btn-ghost btn-compact" onClick={cancelEdit}>
+                    </Button>
+                    <Button type="button" className="btn-ghost btn-compact" onClick={cancelEdit}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -2661,7 +2664,7 @@ export default function Chat({
               )}
               {m.role === "assistant" && m.id.startsWith("h") && (
                 <span className="msg-acts">
-                  <button
+                  <Button
                     type="button"
                     className="icon-btn"
                     onClick={() => copyText(m.id, setup ? presentSetupText(msgText(m)) : msgText(m))}
@@ -2673,10 +2676,10 @@ export default function Chat({
                     ) : (
                       <AnimatedActionIcon icon={CopyIcon} size={15} aria-hidden="true" />
                     )}
-                  </button>
+                  </Button>
                   {copyErrorId === m.id && <span className="copy-reply-error" role="status">Copy failed. Select the reply to copy it.</span>}
                   {m.retryPrompt && (
-                    <button
+                    <Button
                       type="button"
                       className="icon-btn"
                       onClick={() => sendPrompt(m.retryPrompt!)}
@@ -2684,14 +2687,14 @@ export default function Chat({
                       data-tip="Try again"
                     >
                       <AnimatedActionIcon icon={RefreshCwIcon} size={15} aria-hidden="true" />
-                    </button>
+                    </Button>
                   )}
                 </span>
               )}
               {m.role === "user" && (msgText(m).trim() || m.sourceId) && (
                 <span className="msg-acts user-acts">
                   {msgText(m).trim() && (
-                    <button
+                    <Button
                       type="button"
                       className="icon-btn"
                       onClick={() => copyText(m.id, msgText(m))}
@@ -2703,14 +2706,14 @@ export default function Chat({
                       ) : (
                         <AnimatedActionIcon icon={CopyIcon} size={15} aria-hidden="true" />
                       )}
-                    </button>
+                    </Button>
                   )}
                   {copyErrorId === m.id && (
                     <span className="copy-reply-error" role="status">Copy failed. Select the message to copy it.</span>
                   )}
                   {m.sourceId && canRewind && !streaming && editing?.id !== m.id && (
                     <>
-                      <button
+                      <Button
                         type="button"
                         className="icon-btn"
                         onClick={() => void beginEdit(m)}
@@ -2719,8 +2722,8 @@ export default function Chat({
                         data-tip="Edit & rewind"
                       >
                         <AnimatedActionIcon icon={PencilIcon} size={15} aria-hidden="true" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         className="icon-btn"
                         onClick={() => void rewindTo(m)}
@@ -2729,7 +2732,7 @@ export default function Chat({
                         data-tip="Rewind to here"
                       >
                         <AnimatedActionIcon icon={HistoryIcon} size={15} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </>
                   )}
                 </span>
@@ -2843,9 +2846,9 @@ export default function Chat({
           <div className="chat-notice">
             ⚠ {turnError}{" "}
             {lastPrompt.current && !streaming && (
-              <button type="button" onClick={() => sendPrompt(lastPrompt.current)}>
+              <Button type="button" onClick={() => sendPrompt(lastPrompt.current)}>
                 Retry
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -2874,7 +2877,7 @@ export default function Chat({
               </tbody>
             </table>
             <div style={{ marginTop: "1rem", textAlign: "right" }}>
-              <button type="button" className="btn-secondary btn-compact" onClick={() => setCheatSheetOpen(false)}>Close</button>
+              <Button type="button" className="btn-secondary btn-compact" onClick={() => setCheatSheetOpen(false)}>Close</Button>
             </div>
           </div>
         </div>
@@ -2901,14 +2904,14 @@ export default function Chat({
               <b>Setup in progress</b>
               <small>Gamagitos is preparing and verifying this machine.</small>
             </span>
-            <button
+            <Button
               type="button"
               className="btn-secondary btn-compact"
               onClick={stop}
             >
               <AnimatedActionIcon icon={CircleStopIcon} size={14} aria-hidden="true" />
               Stop setup
-            </button>
+            </Button>
           </div>
         </div>
       ) : setup && !setupAwaitingInput ? (
@@ -2925,7 +2928,7 @@ export default function Chat({
                     : "Continue setup to finish verification and unlock conversations."}
               </small>
             </span>
-            <button
+            <Button
               type="button"
               className="btn-primary btn-compact"
               onClick={setup.onRetry}
@@ -2933,7 +2936,7 @@ export default function Chat({
             >
               <AnimatedActionIcon icon={RefreshCwIcon} size={14} aria-hidden="true" />
               {setup.retrying ? "Resuming" : "Resume setup"}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -2996,21 +2999,21 @@ export default function Chat({
                       <strong>{a.name}</strong>
                       <small>{formatBytes(a.size)}</small>
                     </span>
-                    <button
+                    <Button
                       type="button"
                       className="composer-attachment-remove"
                       onClick={() => removeAttachment(a.id)}
                       aria-label={`Remove ${a.name}`}
                     >
                       <AnimatedActionIcon icon={XIcon} size={12} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </span>
                 ))}
               </div>
             )}
             {pathOpen && (
               <>
-                <button
+                <Button
                   type="button"
                   className="menu-scrim"
                   aria-label="Close path picker"
@@ -3029,7 +3032,7 @@ export default function Chat({
                             "Repository"
                           : "Loading…"}
                     </span>
-                    <button
+                    <Button
                       type="button"
                       className="composer-path-scope"
                       onClick={() => switchPathScope(pathScope === "repo" ? "any" : "repo")}
@@ -3041,18 +3044,18 @@ export default function Chat({
                       data-tip-pos="above"
                     >
                       {pathScope === "repo" ? "Outside repo" : "Back to repo"}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       className="composer-path-close"
                       onClick={closePathPicker}
                       aria-label="Close"
                     >
                       <AnimatedActionIcon icon={XIcon} size={12} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </header>
                   {pathScope === "any" ? (
-                    <input
+                    <Input
                       className="composer-path-search"
                       value={pathJump}
                       onChange={(e) => setPathJump(e.target.value)}
@@ -3072,7 +3075,7 @@ export default function Chat({
                       autoFocus
                     />
                   ) : (
-                    <input
+                    <Input
                       className="composer-path-search"
                       value={pathQuery}
                       onChange={(e) => setPathQuery(e.target.value)}
@@ -3095,7 +3098,7 @@ export default function Chat({
                         : pathResults.length === 0
                           ? <p className="composer-path-empty">No files match.</p>
                           : pathResults.map((f) => (
-                              <button
+                              <Button
                                 key={f.path}
                                 type="button"
                                 className="composer-path-row"
@@ -3104,13 +3107,13 @@ export default function Chat({
                                 <AnimatedActionIcon icon={FileTextIcon} size={14} aria-hidden="true" />
                                 <span>{f.name}</span>
                                 <small>{repoRelativePath(f.path, thread?.repoPath ?? "")}</small>
-                              </button>
+                              </Button>
                             ))
                       : !pathBusy && pathDir
                         ? (
                           <>
                             {pathParent ? (
-                              <button
+                              <Button
                                 type="button"
                                 className="composer-path-row"
                                 onClick={() => void loadPathDir(pathParent, pathScope)}
@@ -3118,9 +3121,9 @@ export default function Chat({
                                 <AnimatedActionIcon icon={FolderIcon} size={14} aria-hidden="true" />
                                 <span>..</span>
                                 <small>Up one folder</small>
-                              </button>
+                              </Button>
                             ) : null}
-                            <button
+                            <Button
                               type="button"
                               className="composer-path-row folder-ref"
                               onClick={() => insertPathReference(pathDir.path, true)}
@@ -3132,10 +3135,10 @@ export default function Chat({
                                   ? pathDir.path
                                   : `@${repoRelativePath(pathDir.path, thread?.repoPath ?? "") || "."}`}
                               </small>
-                            </button>
+                            </Button>
                             {pathDir.entries.map((entry) =>
                               entry.type === "directory" ? (
-                                <button
+                                <Button
                                   key={entry.path}
                                   type="button"
                                   className="composer-path-row"
@@ -3144,9 +3147,9 @@ export default function Chat({
                                   <AnimatedActionIcon icon={FolderIcon} size={14} aria-hidden="true" />
                                   <span>{entry.name}</span>
                                   <small>folder</small>
-                                </button>
+                                </Button>
                               ) : (
-                                <button
+                                <Button
                                   key={entry.path}
                                   type="button"
                                   className="composer-path-row"
@@ -3155,7 +3158,7 @@ export default function Chat({
                                   <AnimatedActionIcon icon={FileTextIcon} size={14} aria-hidden="true" />
                                   <span>{entry.name}</span>
                                   <small>{formatBytes(entry.size ?? 0)}</small>
-                                </button>
+                                </Button>
                               ),
                             )}
                           </>
@@ -3168,7 +3171,7 @@ export default function Chat({
             {mention && mention.items.length > 0 && (
               <div className="composer-mention" role="listbox" aria-label="Files in this repository">
                 {mention.items.map((item, i) => (
-                  <button
+                  <Button
                     key={item.path}
                     type="button"
                     role="option"
@@ -3180,7 +3183,7 @@ export default function Chat({
                     <AnimatedActionIcon icon={FileTextIcon} size={14} aria-hidden="true" />
                     <span>{item.name}</span>
                     <small>{item.path}</small>
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -3254,7 +3257,7 @@ export default function Chat({
               aria-label={setup ? "Setup response" : "Message"}
             />
             <div className="composer-controls">
-            <button
+            <Button
               type="button"
               className="icon-btn"
               onClick={() => setHistoryOpen(true)}
@@ -3263,8 +3266,8 @@ export default function Chat({
               disabled={!canRewind}
             >
               <AnimatedActionIcon icon={HistoryIcon} size={16} aria-hidden="true" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               className={`composer-notify-toggle${notifyMuted ? " is-muted" : ""}`}
               onClick={toggleNotifyMute}
@@ -3273,10 +3276,10 @@ export default function Chat({
               aria-pressed={!notifyMuted}
             >
               <AnimatedActionIcon icon={notifyMuted ? BellOffIcon : BellIcon} size={16} />
-            </button>
+            </Button>
             {routingGroup && (
               <div className="composer-routing">
-                <button
+                <Button
                   ref={routingButtonRef}
                   type="button"
                   className={`composer-routing-badge${activeMenu === "routing" ? " is-active" : ""}`}
@@ -3297,7 +3300,7 @@ export default function Chat({
                     {safeRoutingIndex + 1}/{routingGroup.models.length}
                   </b>
                   <AnimatedActionIcon icon={ChevronDownIcon} size={12} aria-hidden="true" />
-                </button>
+                </Button>
                 {activeMenu === "routing" && <>
                   <ModelPickerPopover
                     models={routingGroup.models.map((m, i) => ({ id: m, label: m.split("/").pop() ?? m }))}
@@ -3313,12 +3316,12 @@ export default function Chat({
                       }
                     }}
                   />
-                  <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close model menu" tabIndex={-1} />
+                  <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close model menu" tabIndex={-1} />
                 </>}
               </div>
             )}
             <div className="composer-permissions">
-              <button
+              <Button
                 ref={permissionButtonRef}
                 type="button"
                 className={`composer-permission-trigger${activeMenu === "permissions" ? " is-active" : ""}`}
@@ -3332,19 +3335,19 @@ export default function Chat({
                 <AnimatedActionIcon icon={permissionOption.icon} size={16} />
                 <span className="composer-trigger-label">{permissionOption.label}</span>
                 <AnimatedActionIcon icon={ChevronDownIcon} size={13} />
-              </button>
+              </Button>
               {activeMenu === "permissions" && <>
                 <div ref={permissionMenuRef} id="chat-permission-menu" className="composer-permission-menu" role="menu" aria-label="Permissions" onKeyDown={moveMenuFocus}>
                   <div className="composer-permission-menu-title">
                     <span>Permissions</span>
-                    {onLearnMorePermissions && <button type="button" role="menuitem" className="composer-permission-learn-more" onClick={() => {
+                    {onLearnMorePermissions && <Button type="button" role="menuitem" className="composer-permission-learn-more" onClick={() => {
                       setActiveMenu(null);
                       permissionButtonRef.current?.focus();
                       onLearnMorePermissions();
-                    }}>Learn more</button>}
+                    }}>Learn more</Button>}
                   </div>
                   {agentPermissionOptions.map((option) => (
-                    <button
+                    <Button
                       key={option.mode}
                       type="button"
                       role="menuitemradio"
@@ -3358,7 +3361,7 @@ export default function Chat({
                       <AnimatedActionIcon icon={option.icon} size={17} />
                       <span className="composer-permission-option-copy"><strong>{option.label}</strong><small>{option.detail}</small></span>
                       {permissionMode === option.mode && <AnimatedActionIcon icon={CheckIcon} size={15} />}
-                    </button>
+                    </Button>
                   ))}
                   <p>
                     {streaming
@@ -3366,12 +3369,12 @@ export default function Chat({
                       : "Applies to the next message in this conversation."}
                   </p>
                 </div>
-                <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close permissions" tabIndex={-1} />
+                <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close permissions" tabIndex={-1} />
               </>}
             </div>
             {capabilities?.variants?.length ? (
               <div className="composer-reasoning">
-                <button
+                <Button
                   ref={reasoningButtonRef}
                   type="button"
                   className={`composer-permission-trigger${activeMenu === "reasoning" ? " is-active" : ""}`}
@@ -3385,7 +3388,7 @@ export default function Chat({
                   <AnimatedActionIcon icon={ZapIcon} size={16} />
                   <Reasoning.Variant variant={variant} className="composer-trigger-label" />
                   <AnimatedActionIcon icon={ChevronDownIcon} size={13} />
-                </button>
+                </Button>
                 {activeMenu === "reasoning" && <>
                   <div
                     ref={reasoningMenuRef}
@@ -3404,7 +3407,7 @@ export default function Chat({
                       </span>
                     </div>
                     {[null, ...capabilities.variants].map((level) => (
-                      <button
+                      <Button
                         key={level ?? "default"}
                         type="button"
                         role="menuitemradio"
@@ -3426,7 +3429,7 @@ export default function Chat({
                           </small>
                         </span>
                         {variant === level && <AnimatedActionIcon icon={CheckIcon} size={15} />}
-                      </button>
+                      </Button>
                     ))}
                     <p>
                       {streaming
@@ -3434,7 +3437,7 @@ export default function Chat({
                         : "Applies to the next message in this conversation."}
                     </p>
                     {streaming && lastPrompt.current && (
-                      <button
+                      <Button
                         type="button"
                         className="composer-reasoning-restart"
                         onClick={() => {
@@ -3447,17 +3450,17 @@ export default function Chat({
                         }}
                       >
                         Restart this turn with {variant ?? "the default"}
-                      </button>
+                      </Button>
                     )}
                   </div>
-                  <button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close reasoning" tabIndex={-1} />
+                  <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label="Close reasoning" tabIndex={-1} />
                 </>}
               </div>
             ) : null}
             </div>
             <div className="composer-actions">
               {thread && (
-                <button
+                <Button
                   type="button"
                   className={`composer-attach-btn${pathOpen ? " is-active" : ""}`}
                   onClick={() => (pathOpen ? closePathPicker() : openPathPicker())}
@@ -3467,11 +3470,11 @@ export default function Chat({
                   data-tip-pos="above"
                 >
                   <AnimatedActionIcon icon={FolderIcon} size={16} aria-hidden="true" />
-                </button>
+                </Button>
               )}
               {clipAllowed && (
                 <>
-                  <input
+                  <Input
                     ref={fileInputRef}
                     type="file"
                     accept={
@@ -3488,7 +3491,7 @@ export default function Chat({
                       e.target.value = "";
                     }}
                   />
-                  <button
+                  <Button
                     type="button"
                     className="composer-attach-btn"
                     onClick={() => fileInputRef.current?.click()}
@@ -3498,7 +3501,7 @@ export default function Chat({
                     data-tip-pos="above"
                   >
                     <AnimatedActionIcon icon={PaperclipIcon} size={16} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </>
               )}
               {streaming ? (
@@ -3506,7 +3509,7 @@ export default function Chat({
                   {escapeStopArmed && (
                     <span className="stop-confirm" role="status">Press <kbd>Esc</kbd> again to stop</span>
                   )}
-                  <button
+                  <Button
                     type="button"
                     className="send-btn"
                     onClick={stop}
@@ -3515,10 +3518,10 @@ export default function Chat({
                     data-tip-pos="above"
                   >
                     <span className="stop-glyph" aria-hidden="true" />
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <button
+                <Button
                   type="submit"
                   className="send-btn"
                   disabled={!draft.trim() && attachments.length === 0}
@@ -3527,7 +3530,7 @@ export default function Chat({
                   data-tip-pos="above"
                 >
                   <AnimatedActionIcon icon={ArrowUpIcon} size={16} aria-hidden="true" />
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -3536,7 +3539,7 @@ export default function Chat({
         </div>
       )}
       {!stuck && (
-        <button
+        <Button
           type="button"
           className="scroll-to-bottom"
           data-slot="scroll-to-bottom"
@@ -3544,7 +3547,7 @@ export default function Chat({
           onClick={scrollToBottomClick}
         >
           ↓
-        </button>
+        </Button>
       )}
     </main>
   );

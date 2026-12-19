@@ -13,6 +13,8 @@ import {
   IconSparkles,
   IconX,
 } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export type ModelOption = {
   id: string;
@@ -97,7 +99,7 @@ export default function ModelPickerPopover({
 
   return (
     <>
-      <button
+      <Button
         type="button"
         className="gb-popover-scrim"
         aria-label="Close model picker"
@@ -107,7 +109,7 @@ export default function ModelPickerPopover({
       <div className="gb-model-popover" role="dialog" aria-label="Choose a model">
         <div className="gb-model-search">
           <IconSearch size={15} stroke={1.8} aria-hidden="true" />
-          <input
+          <Input
             ref={inputRef}
             value={query}
             onChange={(ev) => setQuery(ev.target.value)}
@@ -120,14 +122,14 @@ export default function ModelPickerPopover({
             aria-autocomplete="list"
           />
           {query ? (
-            <button
+            <Button
               type="button"
               className="gb-model-clear"
               onClick={() => setQuery("")}
               aria-label="Clear search"
             >
               <IconX size={13} stroke={2} aria-hidden="true" />
-            </button>
+            </Button>
           ) : null}
         </div>
         <div className="gb-model-list" id={listId} role="listbox" aria-label="Models">
@@ -138,7 +140,7 @@ export default function ModelPickerPopover({
               const active = model.id === value;
               const provider = providerOf(model);
               return (
-                <button
+                <Button
                   key={model.id}
                   type="button"
                   role="option"
@@ -170,7 +172,7 @@ export default function ModelPickerPopover({
                       aria-hidden="true"
                     />
                   ) : null}
-                </button>
+                </Button>
               );
             })
           )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { IconX } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
 
 
 export type HistoryPrompt = {
@@ -56,7 +57,7 @@ export default function PromptHistoryOverlay({
           Your prompts
           <span className="gb-history-count">{prompts.length}</span>
         </span>
-        <button
+        <Button
           ref={closeRef}
           type="button"
           className="gb-history-close"
@@ -64,14 +65,14 @@ export default function PromptHistoryOverlay({
           aria-label="Close prompt history"
         >
           <IconX size={16} stroke={2} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
       <div className="gb-history-list">
         {prompts.length === 0 ? (
           <p className="gb-history-empty">No prompts in this thread yet.</p>
         ) : (
           prompts.map((prompt) => (
-            <button
+            <Button
               key={prompt.id}
               type="button"
               className="gb-history-pill"
@@ -82,7 +83,7 @@ export default function PromptHistoryOverlay({
               }}
             >
               <span className="gb-history-pill-text">{prompt.text}</span>
-            </button>
+            </Button>
           ))
         )}
       </div>

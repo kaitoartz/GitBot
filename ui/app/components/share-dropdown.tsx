@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import AnimatedActionIcon from "./animated-action-icon";
 import { ShareIcon } from "@animateicons/react/lucide/share-icon";
 import { CodeIcon } from "@animateicons/react/lucide/code-icon";
@@ -48,9 +49,9 @@ export default function ShareDropdown({ open, onOpenChange, onShare, label = fal
   }, [open, onOpenChange]);
   return (
     <div className="chat-toolbar-action">
-      <button ref={buttonRef} type="button" className={label ? "btn-primary" : `icon-btn${open ? " is-active" : ""}`} onClick={() => onOpenChange(!open)} aria-label="Share bot" aria-expanded={open} aria-haspopup="menu" aria-controls={id} data-tip={label ? undefined : "Share bot"}>
+      <Button ref={buttonRef} type="button" variant={label ? "default" : "ghost"} className={label ? "btn-primary" : `icon-btn${open ? " is-active" : ""}`} onClick={() => onOpenChange(!open)} aria-label="Share bot" aria-expanded={open} aria-haspopup="menu" aria-controls={id} data-tip={label ? undefined : "Share bot"} title={label ? undefined : "Share bot"}>
         {label ? "Share bot" : <AnimatedActionIcon icon={ShareIcon} size={17} />}
-      </button>
+      </Button>
       {open && <>
         <div ref={menuRef} id={id} className="chat-options-menu chat-share-menu" role="menu" aria-label="Share bot" onKeyDown={moveMenuFocus}>
           <button type="button" role="menuitem" onClick={() => { onOpenChange(false); buttonRef.current?.focus(); onShare("code"); }}>

@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+
 export interface StoppedRunProps {
   secs?: number;
   onRetry?: () => void;
@@ -9,18 +12,18 @@ export interface StoppedRunProps {
 export function StoppedRun({ secs, onRetry, onDiscard }: StoppedRunProps) {
   return (
     <div data-slot="stopped-run">
-      <span data-slot="stopped-badge">
+      <Badge variant="secondary" data-slot="stopped-badge">
         {secs != null ? `Detenido · ${secs}s` : "Detenido"}
-      </span>
+      </Badge>
       {onRetry && (
-        <button type="button" data-slot="stopped-retry" onClick={onRetry}>
+        <Button type="button" data-slot="stopped-retry" onClick={onRetry}>
           Reintentar
-        </button>
+        </Button>
       )}
       {onDiscard && (
-        <button type="button" data-slot="stopped-discard" onClick={onDiscard}>
+        <Button type="button" data-slot="stopped-discard" onClick={onDiscard}>
           Descartar
-        </button>
+        </Button>
       )}
     </div>
   );

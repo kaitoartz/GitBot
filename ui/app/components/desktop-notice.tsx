@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LaptopIcon, type LaptopIconHandle } from "@animateicons/react/lucide/laptop-icon";
+import { Button } from "@/components/ui/button";
 
 const DISMISS_KEY = "gitbot-desktop-notice-dismissed";
 
@@ -93,9 +94,9 @@ export default function DesktopNotice({ children }: { children: ReactNode }) {
             <LaptopIcon ref={iconRef} className="desktop-notice-icon" size={96} isAnimated={false} aria-hidden="true" />
             <h1 id="desktop-notice-title" ref={headingRef} tabIndex={-1}>Some things need a little more room.</h1>
             <p id="desktop-notice-copy">Gamagitos is designed for desktop. It works here too, but the panels are cramped — open it on a computer for the full experience.</p>
-            <button type="button" className="btn-primary desktop-notice-continue" onClick={dismiss}>
+            <Button type="button" className="btn-primary desktop-notice-continue" onClick={dismiss}>
               Continue anyway
-            </button>
+            </Button>
           </div>
         </div>
       )}

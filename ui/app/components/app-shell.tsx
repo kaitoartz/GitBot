@@ -40,6 +40,9 @@ import TopBar from "./top-bar";
 import CloudEntry, { useCloudWorkspace } from "./cloud-entry";
 import SettingsModal, { applyAppearancePrefs, loadAppearancePrefs } from "./settings-modal";
 import { t, useLocale, type MessageKey } from "../lib/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 
 import {
   botSetupAction,
@@ -262,20 +265,20 @@ function V2Workspace() {
   function createBotMenu() {
     return createMenuOpen && <>
       <div ref={createMenuRef} className="chat-options-menu bot-create-menu" role="menu" aria-label="Add bot" onKeyDown={moveMenuFocus}>
-        <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); openBotEditor("new"); }}>
+        <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); openBotEditor("new"); }}>
           <AnimatedActionIcon icon={PencilIcon} size={15} aria-hidden="true" />
           <span className="chat-menu-label">Create manually</span>
-        </button>
-        <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "create-agent" }); }}>
+        </Button>
+        <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "create-agent" }); }}>
           <AnimatedActionIcon icon={CodeIcon} size={15} aria-hidden="true" />
           <span className="chat-menu-label">Create with an agent</span>
-        </button>
-        <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "import" }); }}>
+        </Button>
+        <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "import" }); }}>
           <AnimatedActionIcon icon={DownloadIcon} size={15} aria-hidden="true" />
           <span className="chat-menu-label">Import bot</span>
-        </button>
+        </Button>
       </div>
-      <button type="button" className="menu-scrim" onClick={() => setCreateMenuOpen(false)} aria-label="Close menu" tabIndex={-1} />
+      <Button type="button" className="menu-scrim" onClick={() => setCreateMenuOpen(false)} aria-label="Close menu" tabIndex={-1} />
     </>;
   }
 
@@ -1071,7 +1074,7 @@ function V2Workspace() {
             )}
             <span className={iconsDim ? "head-icons dim" : "head-icons"}>
             {iconSet === "solo" ? (
-              <button
+              <Button
                 type="button"
                 className="collapse-btn fade-in-slow"
                 onClick={toggleCollapse}
@@ -1080,10 +1083,10 @@ function V2Workspace() {
                 data-tip="Expand sidebar"
               >
                 <AnimatedActionIcon icon={ChevronsRightIcon} size={18} aria-hidden="true" />
-              </button>
+              </Button>
             ) : (
               <>
-              <button
+              <Button
                 type="button"
                 className="collapse-btn fades"
                 onClick={toggleCollapse}
@@ -1092,8 +1095,8 @@ function V2Workspace() {
                 data-tip="Collapse sidebar"
               >
                 <AnimatedActionIcon icon={ChevronsLeftIcon} size={18} aria-hidden="true" />
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 className="collapse-btn search-lead"
                 ref={searchBtnRef}
@@ -1107,9 +1110,9 @@ function V2Workspace() {
                 tabIndex={searchOpen ? -1 : 0}
               >
                 <AnimatedActionIcon icon={SearchIcon} size={16} aria-hidden="true" />
-              </button>
+              </Button>
               <div className="search-box">
-                <input
+                <Input
                   ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -1122,7 +1125,7 @@ function V2Workspace() {
                 />
               </div>
               <span className="bot-create-action">
-                <button
+                <Button
                   ref={createBtnRef}
                   type="button"
                   className={`collapse-btn plus-btn${createMenuOpen ? " is-active" : ""}`}
@@ -1133,7 +1136,7 @@ function V2Workspace() {
                   onClick={() => (searchOpen ? closeSearch() : setCreateMenuOpen((open) => !open))}
                 >
                   <AnimatedActionIcon icon={PlusIcon} size={18} aria-hidden="true" />
-                </button>
+                </Button>
                 {createBotMenu()}
               </span>
               </>
@@ -1148,9 +1151,9 @@ function V2Workspace() {
               {botsError ? (
                 <p className="threads-empty">
                   {botsError}{" "}
-                  <button type="button" className="link" onClick={loadBots}>
+                  <Button type="button" className="link" onClick={loadBots}>
                     Retry
-                  </button>
+                  </Button>
                 </p>
               ) : botsLoading && bots.length === 0 ? (
                 <div className="bot-skel" aria-label="Loading bots">
@@ -1201,7 +1204,7 @@ function V2Workspace() {
                           setDragOverBotId(null);
                         }}
                       >
-                        <button
+                        <Button
                           type="button"
                           className={`${b.id === bot?.id ? "bot-row selected" : "bot-row"}${label ? " live" : ""}${setupPending ? " needs-setup" : ""}${searchText ? "" : " msg-in"}`}
                           onClick={() => botRowClick(b)}
@@ -1246,8 +1249,8 @@ function V2Workspace() {
                                   : "Idle"}
                             </small>
                           </span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
                           className="bot-profile-btn"
                           aria-label={`Open ${b.name} profile`}
@@ -1257,7 +1260,7 @@ function V2Workspace() {
                           }}
                         >
                           <AnimatedActionIcon icon={UserIcon} size={16} aria-hidden="true" />
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
@@ -1313,7 +1316,7 @@ function V2Workspace() {
               </div>
               <div className={threadSearchOpen ? "side-head threads-head-row searching" : "side-head threads-head-row"}>
                 <h2 className="side-title">{tr("shell.threads")}</h2>
-                <button
+                <Button
                   type="button"
                   className="collapse-btn search-lead"
                   ref={threadSearchBtnRef}
@@ -1327,9 +1330,9 @@ function V2Workspace() {
                   tabIndex={threadSearchOpen ? -1 : 0}
                 >
                   <AnimatedActionIcon icon={SearchIcon} size={16} aria-hidden="true" />
-                </button>
+                </Button>
                 <div className="search-box">
-                  <input
+                  <Input
                     ref={threadSearchRef}
                     value={threadQuery}
                     onChange={(e) => setThreadQuery(e.target.value)}
@@ -1341,7 +1344,7 @@ function V2Workspace() {
                     tabIndex={threadSearchOpen ? 0 : -1}
                   />
                 </div>
-                <button
+                <Button
                   type="button"
                   className="collapse-btn plus-btn"
                   aria-label={threadSearchOpen ? "Close search" : tr("shell.newThread")}
@@ -1356,7 +1359,7 @@ function V2Workspace() {
                   onClick={() => (threadSearchOpen ? closeThreadSearch() : newThread())}
                 >
                   <AnimatedActionIcon icon={PlusIcon} size={18} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
               </div>
               <div
@@ -1379,7 +1382,7 @@ function V2Workspace() {
                           className={`${t.id === activeThread?.id ? "thread-row active" : "thread-row"}${threadSearchText ? "" : " msg-in"}`}
                           aria-current={t.id === activeThread?.id ? "true" : undefined}
                         >
-                          <button
+                          <Button
                             type="button"
                             className="thread-open"
                             disabled={setupRequired}
@@ -1390,8 +1393,8 @@ function V2Workspace() {
                           >
                             <span className="thread-row-title">{t.title}</span>
                             {t.id === activeThread?.id && <AnimatedActionIcon icon={CheckIcon} className="thread-selected-mark" size={16} aria-hidden="true" />}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
                             className="thread-kill"
                             aria-label={`Delete thread ${t.title}`}
@@ -1399,7 +1402,7 @@ function V2Workspace() {
                             onClick={() => removeThread(t)}
                           >
                             <AnimatedActionIcon icon={TrashIcon} size={14} aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       ))}
                       {!threadsError && workThreads.length === 0 && (

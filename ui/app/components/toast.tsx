@@ -16,9 +16,9 @@ export function useToast() {
   }, []);
   const view =
     toasts.length > 0 ? (
-      <div aria-live="polite">
+      <div aria-live="polite" aria-relevant="additions text" className="toast-region">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">
+          <div key={t.id} className="toast" role="status">
             {t.text}
           </div>
         ))}

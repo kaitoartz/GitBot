@@ -7,6 +7,8 @@ import Logo from "./logo";
 import UserChip from "./user-chip";
 import { DEFAULT_USER_NAME } from "../lib/user-prefs";
 import { t, useLocale, type MessageKey } from "../lib/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { Bot } from "../lib/gitbot";
 import type { ThreadFull } from "../lib/gitbot";
 
@@ -83,17 +85,17 @@ export default function TopBar({
         {cloudUser && (
           <>
             {cloudRepoName && <span className="cloud-active-repo" title={cloudRepoName}>{cloudRepoName}</span>}
-            <button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label="Change GitHub repository" title="Change repository">
+            <Button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label="Change GitHub repository" title="Change repository">
               <IconBrandGithub size={16} aria-hidden="true" /><span>{tr("shell.changeRepo")}</span>
-            </button>
-            <button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`Sign out of GitHub account ${cloudUser.login}`} title="Sign out">
+            </Button>
+            <Button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`Sign out of GitHub account ${cloudUser.login}`} title="Sign out">
               {cloudUser.avatarUrl ? <img src={cloudUser.avatarUrl} alt="" width={22} height={22} loading="lazy" /> : <span className="cloud-user-initial">{cloudUser.login.slice(0, 1).toUpperCase()}</span>}
               <span>@{cloudUser.login}</span><span className="cloud-signout-label">{tr("shell.logout")}</span>
-            </button>
+            </Button>
           </>
         )}
         {onOpenSettings && (
-          <button
+          <Button
             type="button"
             data-slot="companion-switcher"
             onClick={onOpenSettings}
@@ -102,7 +104,7 @@ export default function TopBar({
             style={{ padding: "0 9px" }}
           >
             <IconSettings size={15} stroke={1.8} />
-          </button>
+          </Button>
         )}
         {!cloudUser && <UserChip name={userName} photo={userPhoto} onClick={onProfile} />}
       </div>
@@ -181,7 +183,7 @@ function ListSwitcher({
 
   return (
     <div style={{ position: "relative", display: "inline-flex" }}>
-      <button
+      <Button
         ref={buttonRef}
         type="button"
         data-slot="companion-switcher"
@@ -192,12 +194,12 @@ function ListSwitcher({
         onClick={() => setOpen((o) => !o)}
       >
         {label}
-      </button>
+      </Button>
       {open && (
         <>
-          <button type="button" className="menu-scrim" aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
+          <Button type="button" className="menu-scrim" aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
           <div className="topbar-switcher-panel" data-slot="companion-switcher-menu" role="listbox" aria-label={`${label} list`} id={listId}>
-            <input
+            <Input
               ref={inputRef}
               value={query}
               onChange={(e) => {
@@ -212,7 +214,7 @@ function ListSwitcher({
               <p className="topbar-switcher-empty">{tr("shell.noMatch")}</p>
             ) : (
               filtered.map((item, i) => (
-                <button
+                <Button
                   key={item.id}
                   type="button"
                   role="option"
@@ -222,7 +224,7 @@ function ListSwitcher({
                   onClick={() => pick(item.id)}
                 >
                   {item.label}
-                </button>
+                </Button>
               ))
             )}
           </div>

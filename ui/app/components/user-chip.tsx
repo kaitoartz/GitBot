@@ -6,6 +6,7 @@ import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 import { useUserProfile } from "./app-providers";
 
 import { userInitials } from "../lib/user-prefs";
+import { Button } from "@/components/ui/button";
 
 // User profile trigger: avatar + name + dropdown chevron.
 // Hover reveals a container behind it. Click opens the user profile.
@@ -20,7 +21,7 @@ export default function UserChip({
 }) {
   const { ready } = useUserProfile();
   return (
-    <button
+    <Button
       type="button"
       className="user-chip"
       data-profile-ready={ready}
@@ -40,6 +41,6 @@ export default function UserChip({
         className="user-chip-chevron"
         aria-hidden="true"
       />
-    </button>
+    </Button>
   );
 }

@@ -11,6 +11,9 @@ import {
 } from "@tabler/icons-react";
 import { CloseButton } from "./panel-controls";
 import ModelCombobox from "./model-combobox";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   ApiError,
   createRoutingGroup,
@@ -427,17 +430,7 @@ export default function RoutingGroupEditor({
                   save, on refresh, and at startup — so the group never holds stale ids.
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={dynamic}
-                aria-label="Pull models from the provider catalog"
-                className={`model-switch${dynamic ? " is-on" : ""}`}
-                disabled={busy}
-                onClick={() => setDynamic((value) => !value)}
-              >
-                <span />
-              </button>
+              <Switch checked={dynamic} onCheckedChange={setDynamic} aria-label="Pull models from the provider catalog" disabled={busy} />
             </div>
             {dynamic && (
               <div className="routing-card-body routing-dynamic-fields">
@@ -496,11 +489,13 @@ export default function RoutingGroupEditor({
                             title={lane.sample.join(", ")}
                             onClick={() => toggleLane(lane.id)}
                           >
-                            <span className="routing-lane-name">{lane.id}</span>
-                            <small>
-                              {lane.total}
-                              {lane.free > 0 ? ` · ${lane.free} free` : ""}
-                            </small>
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger render={<span className="routing-lane-name" tabIndex={0} />}>{lane.id}</TooltipTrigger>
+                                <TooltipContent>{lane.sample.join(", ")}</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                            <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} free` : ""}</Badge>
                           </button>
                         );
                       })}
@@ -510,17 +505,7 @@ export default function RoutingGroupEditor({
 
                 <div className="routing-options-row">
                   <label className="routing-switch-label">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={srcOnlyFree}
-                      aria-label="Only free models"
-                      className={`model-switch${srcOnlyFree ? " is-on" : ""}`}
-                      disabled={busy}
-                      onClick={() => setSrcOnlyFree((value) => !value)}
-                    >
-                      <span />
-                    </button>
+                    <Switch checked={srcOnlyFree} onCheckedChange={setSrcOnlyFree} aria-label="Only free models" disabled={busy} />
                     <span>Only free models</span>
                   </label>
                   {group?.sourceStatus && (
@@ -616,7 +601,7 @@ export default function RoutingGroupEditor({
                           <div className="routing-model-row" key={ref}>
                             <span className="routing-model-order">{index + 1}</span>
                             <div className="routing-model-main">
-                              <code>{ref}</code>
+                              <TooltipProvider><Tooltip><TooltipTrigger render={<code tabIndex={0} className="routing-model-ref" />}>{ref}</TooltipTrigger><TooltipContent>{ref}</TooltipContent></Tooltip></TooltipProvider>
                               <small>
                                 {deadRefs.has(ref) ? "not in OpenCode · " : ""}
                                 {vision ? "vision · " : ""}

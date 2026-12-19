@@ -31,7 +31,7 @@ any color to the UI.
 | `--text`      | #161616 | #F4F4F5              |
 | `--muted`     | #717171 | #8A8A93              |
 | `--faint`     | #A1A1A1 | #63636B              |
-| `--border`    | #E4E4E4 | #1F1F23              |
+| `--border`    | #E4E4E4 | #292929              |
 
 Radios estándar (`gb-settings-shell` aesthetic): `--radius-sm: 10px`, `--radius-md: 14px` (cards), `--radius-lg: 16px` (contenedores/modales), `--radius-full: 999px` (pills, selects y segmented controls).
 
@@ -158,3 +158,30 @@ Agregar bajo "Conventions for new changes":
 >   `ui/BRANDING.md`). No definir colores hex nuevos ni duplicar tokens.
 > - La página de referencia del Design System vive en `/design-system`
 >   y muestra todos los primitivos con switcher Light/Dark/System.
+
+---
+
+## Migración de primitives a `ui/components/ui/*` (Design System oficial)
+
+Tabla para que los agentes sepan qué componente de
+`ui/components/ui/*` usar en vez de `<button>`, `<input>`, `<select>`,
+`<modal>` u otros elementos sueltos. Fuente de verdad visual: vista viva en
+`/design-system`.
+
+| Primitive (`ui/components/ui/*`) | Cuando usarlo | Cuando NO usarlo |
+|----------------------------------|---------------|------------------|
+| `Button` | Acciones primarias/secundarias/ghost/destructive, icon buttons, submit de formularios. | Nunca más de un primario por vista/modal; nunca para navegación simple (usar enlace). |
+| `Input` | Campos de texto, email, password, number, search con label asociado. | Sin label visible ni aria-label; no para texto largo multilinea (no existe Textarea en los 10). |
+| `Select` | Desplegables de opciones con valor único, trigger + contenido. | `<select>` nativo; multiselect (no soportado por los 10). |
+| `Switch` | Estados encendido/apagado (binarios persistentes), preferencias. | Acciones inmediatas (usar Button); tri-state (no soportado). |
+| `Badge` | Etiquetas cortas, estados, pills de categoría, chips. | Textos largos (truncan); botones/actions (usar Button). |
+| `Tabs` | Navegación entre paneles de una misma vista, rol tablist. | Más de un nivel de anidación profundo; usar Dialog para contenido aislado. |
+| `Dialog` | Modales con título, descripción, acciones y cierre explícito. | Más de un modal a la vez; toast/notificación (usar Badge o Dialog pequeño). |
+| `Tooltip` | Texto auxiliar breve en hover sobre íconos o controles sin label. | Información crítica (usar label visible); contenido interactivo. |
+| `Separator` | División visual entre secciones o grupos de ítems. | Reglas decorativas pesadas; reemplazo de bordes de card. |
+| `Card` | Contenedores con header/título/descripción/contenido/footer. | Cards dentro de cards con doble borde; contenedores simples sin estructura. |
+
+**Nota:** Checkbox, Radio, Textarea, Alert, Toast, Avatar, Progress y Status pill
+no existen como primitives en `ui/components/ui/*` (solo los 10 listados arriba).
+Reutilizar `Badge` para pills/estados y `Card` como contenedor hasta que existan
+primitives dedicados.

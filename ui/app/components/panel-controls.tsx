@@ -4,23 +4,24 @@ import AnimatedActionIcon from "./animated-action-icon";
 import { ArrowLeftIcon } from "@animateicons/react/lucide/arrow-left-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
+import { Button } from "@/components/ui/button";
 
 type ControlProps = ButtonHTMLAttributes<HTMLButtonElement>;
 
 export function CloseButton({ className = "", "aria-label": label = "Close", ...props }: ControlProps) {
   return (
-    <button {...props} type="button" className={`close-btn ${className}`} aria-label={label} data-tip="Close">
+    <Button {...props} type="button" className={`close-btn ${className}`} aria-label={label} data-tip="Close">
       <AnimatedActionIcon icon={XIcon} size={18} aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 
 export function BackButton({ children = "Back", ...props }: ControlProps) {
   return (
-    <button {...props} type="button" className="back-btn">
+    <Button {...props} type="button" className="back-btn">
       <AnimatedActionIcon icon={ArrowLeftIcon} size={16} aria-hidden="true" />
       {children}
-    </button>
+    </Button>
   );
 }
 

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconStack2 } from "@tabler/icons-react";
 import { CloseButton } from "./panel-controls";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   createProfileGroups,
   getCatalogSubProviders,
@@ -121,18 +123,13 @@ export default function RoutingProfilesDialog({
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <div
-        className="modal routing-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Curated routing profiles"
-      >
-        <div className="modal-head">
-          <h2>
-            <IconStack2 size={18} /> Curated profiles
-          </h2>
+      <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+        <DialogContent className="modal routing-modal" showCloseButton={false}>
+        <DialogHeader className="modal-head">
+          <DialogTitle><IconStack2 size={18} /> Curated profiles</DialogTitle>
           <CloseButton disabled={busy} onClick={onClose} />
-        </div>
+        </DialogHeader>
+        <DialogDescription className="sr-only">Create routing groups from catalog lanes and cost tiers.</DialogDescription>
 
         <p className="routing-dynamic-hint">
           One dynamic group per gateway lane and cost tier, built from the live
@@ -204,10 +201,7 @@ export default function RoutingProfilesDialog({
                     onClick={() => toggleLane(lane.id)}
                   >
                     {lane.id}
-                    <small>
-                      {lane.total}
-                      {lane.free > 0 ? ` · ${lane.free} free` : ""}
-                    </small>
+                    <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} free` : ""}</Badge>
                   </button>
                 );
               })}
@@ -233,7 +227,8 @@ export default function RoutingProfilesDialog({
             {planned > 0 ? `Create ${planned} profile${planned === 1 ? "" : "s"}` : "Create profiles"}
           </button>
         </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

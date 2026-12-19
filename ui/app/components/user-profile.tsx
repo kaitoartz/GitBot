@@ -314,13 +314,13 @@ export default function UserProfile({
                   </button>
                 )}
               </div>
-              <span className="hint" id="up-photo-hint">
+          <span className="hint" id="up-photo-hint">
                 Stored on this device only. Email verification arrives with the
                 backend — nothing to confirm yet.
               </span>
             </Field>
             {error && (
-              <p className="chat-error" role="alert">
+              <p className="chat-error" role="alert" aria-live="assertive">
                 {error}
               </p>
             )}

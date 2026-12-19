@@ -6,6 +6,7 @@ import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { getDiffs } from "../lib/api";
 import { parseUnifiedDiff, filterFiles, type FileDiff } from "../lib/diff";
 import LoadingState from "./loading-state";
+import { Button } from "@/components/ui/button";
 
 /**
  * Full-diff viewer for the files a turn touched: click a file chip in the
@@ -84,9 +85,9 @@ export default function DiffViewer({
             <span className="diff-eyebrow">Working tree</span>
             <h2 className="diff-title">Cambios del turno</h2>
           </div>
-          <button type="button" className="icon-btn diff-close" onClick={onClose} aria-label="Cerrar">
+          <Button type="button" className="icon-btn diff-close" onClick={onClose} aria-label="Cerrar">
             <XIcon size={16} />
-          </button>
+          </Button>
         </div>
 
         {error && <p className="chat-error">{error}</p>}
@@ -106,7 +107,7 @@ export default function DiffViewer({
           <div className="diff-layout">
             <nav className="diff-file-list" role="listbox" aria-label="Archivos cambiados">
               {diffs.map((f, i) => (
-                <button
+                <Button
                   key={f.file}
                   type="button"
                   role="option"
@@ -123,7 +124,7 @@ export default function DiffViewer({
                     {f.removed > 0 && <b className="del">−{f.removed}</b>}
                     {f.isNew && <i>new</i>}
                   </span>
-                </button>
+                </Button>
               ))}
             </nav>
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import AnimatedActionIcon from "./animated-action-icon";
 import { CloseButton } from "./panel-controls";
+import { Button } from "@/components/ui/button";
 
 export function ConfirmDeleteThreadModal({
   title,
@@ -35,20 +36,19 @@ export function ConfirmDeleteThreadModal({
             Delete <strong>{title}</strong>? The agent&apos;s transcript stays on disk.
           </p>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
-            <button type="button" className="btn-ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn-primary"
-              style={{ background: "var(--danger, #ef4444)" }}
+              variant="destructive"
               onClick={() => {
                 onConfirm();
                 onClose();
               }}
             >
               Delete
-            </button>
+            </Button>
           </div>
         </div>
       </div>

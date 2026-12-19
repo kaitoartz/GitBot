@@ -28,6 +28,9 @@ import { botTile, BRAND_TILES } from "./bot-avatar";
 import BotFace from "./bot-face";
 import BotName from "./bot-name";
 import { useMascotPointerFollow } from "../lib/use-mascot-pointer-follow";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 function Field({
   label,
@@ -40,15 +43,17 @@ function Field({
 }) {
   return (
     <div className="field">
-      <label>
+      <label id={`field-label-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
         {label}
         {tip ? (
-          <span className="tip" tabIndex={0} aria-label={tip}>
-            <IconQuestionMark size={10} stroke={2.5} aria-hidden="true" />
-            <span className="tip-bubble" role="tooltip">
-              {tip}
-            </span>
-          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger render={<button type="button" className="tip" aria-label={`${label} help`} />}>
+                <IconQuestionMark size={10} stroke={2.5} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>{tip}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         ) : null}
       </label>
       {children}
@@ -598,25 +603,14 @@ export default function BotForm({
           </div>
         </div>
         <div className="studio-main">
-        <div className="form-tabs" role="tablist" aria-label="Bot settings">
-          {([
-            ["general", "General"],
-            ["model", "Model"],
-            ["skills", skills.length ? `Skills · ${skills.length}` : "Skills"],
-            ["advanced", "Advanced"],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={tab === id ? "form-tab selected" : "form-tab"}
-              onClick={() => setTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="form-tabs-root">
+          <TabsList className="form-tabs" aria-label="Bot settings">
+            <TabsTrigger value="general" className="form-tab">General</TabsTrigger>
+            <TabsTrigger value="model" className="form-tab">Model</TabsTrigger>
+            <TabsTrigger value="skills" className="form-tab">{skills.length ? `Skills · ${skills.length}` : "Skills"}</TabsTrigger>
+            <TabsTrigger value="advanced" className="form-tab">Advanced</TabsTrigger>
+          </TabsList>
+        </Tabs>
         {tab === "general" && (
           <>
         <Field label="Name">
@@ -987,21 +981,20 @@ export default function BotForm({
         {tab === "advanced" && (
           <>
           <Field label="Permissions">
-            <select value={permissionMode} onChange={(e) => setPermissionMode(e.target.value)}>
-              {agent === "codex" ? (
-                <>
-                  <option value="ask-permissions">Edit in the working directory</option>
-                  <option value="auto-approve">Full access (edit anywhere, network)</option>
-                  <option value="plan">Plan only (no edits)</option>
-                </>
-              ) : (
-                <>
-                  <option value="ask-permissions">Ask before each tool</option>
-                  <option value="auto-approve">Auto-approve tools</option>
-                  <option value="plan">Plan only (no edits)</option>
-                </>
-              )}
-            </select>
+            <Select value={permissionMode} onValueChange={(value) => value && setPermissionMode(value)}>
+              <SelectTrigger aria-label="Permissions"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {agent === "codex" ? <>
+                  <SelectItem value="ask-permissions">Edit in the working directory</SelectItem>
+                  <SelectItem value="auto-approve">Full access (edit anywhere, network)</SelectItem>
+                  <SelectItem value="plan">Plan only (no edits)</SelectItem>
+                </> : <>
+                  <SelectItem value="ask-permissions">Ask before each tool</SelectItem>
+                  <SelectItem value="auto-approve">Auto-approve tools</SelectItem>
+                  <SelectItem value="plan">Plan only (no edits)</SelectItem>
+                </>}
+              </SelectContent>
+            </Select>
             {agent === "codex" && (
               <small className="field-warn">
                 Codex cannot be asked mid-turn, so a mode picks its sandbox instead. Read-only stays

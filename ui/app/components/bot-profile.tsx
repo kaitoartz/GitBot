@@ -207,7 +207,7 @@ export default function BotProfile({
               <span>Active</span>
             </div>
           </div>
-          <div className="profile-contrib" aria-label="Activity grid">
+          <div className="profile-contrib" role="img" aria-label="Bot activity over the past year">
             {weeks!.map((col, w) => (
               <span key={w} className="contrib-col">
                 {col.map((cell, d) =>

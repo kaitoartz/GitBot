@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 export type QuickReplyItem = {
   id: string;
   label: string;
@@ -16,14 +18,14 @@ export default function QuickReplies({ items, onSelect }: QuickRepliesProps) {
   return (
     <div data-slot="quick-replies" role="group" aria-label="Respuestas rápidas">
       {items.map((item) => (
-        <button
+        <Button
           key={item.id}
           type="button"
           data-slot="quick-reply-chip"
           onClick={() => onSelect(item.prompt)}
         >
           {item.label}
-        </button>
+        </Button>
       ))}
     </div>
   );

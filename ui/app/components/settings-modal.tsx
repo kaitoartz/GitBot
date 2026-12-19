@@ -28,6 +28,15 @@ import {
   type ProviderPreset,
 } from "../lib/api";
 import { setLocale, t, useLocale, type MessageKey } from "../lib/locale";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type SettingsSection =
   | "general"
@@ -315,20 +324,17 @@ export default function SettingsModal({
   }
 
   return (
-    <div
-      className="gb-settings-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={tr("settings.title")}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="gb-settings-shell">
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent
+        showCloseButton={false}
+        className="gb-settings-dialog w-auto max-w-none gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-none"
+      >
+        <DialogTitle className="sr-only">{tr("settings.title")}</DialogTitle>
+        <div className="gb-settings-shell">
         <aside className="gb-settings-nav">
           <div className="gb-settings-search">
             <IconSearch size={14} stroke={1.8} aria-hidden="true" />
-            <input
+            <Input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -340,7 +346,7 @@ export default function SettingsModal({
           <div className="gb-settings-nav-group">
             <span className="gb-settings-nav-heading">{tr("settings.heading")}</span>
             {filteredNav.map((item) => (
-              <button
+              <Button
                 key={item.id}
                 type="button"
                 className={`gb-settings-nav-item${section === item.id ? " is-active" : ""}`}
@@ -348,21 +354,29 @@ export default function SettingsModal({
                 aria-current={section === item.id ? "page" : undefined}
               >
                 {tr(item.labelKey)}
-              </button>
+              </Button>
             ))}
           </div>
         </aside>
 
         <main className="gb-settings-main">
-          <button
-            type="button"
-            className="gb-settings-close"
-            onClick={onClose}
-            aria-label={tr("settings.close")}
-            title={tr("settings.close")}
-          >
-            <IconX size={18} stroke={1.8} />
-          </button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    className="gb-settings-close"
+                    onClick={onClose}
+                    aria-label={tr("settings.close")}
+                  />
+                }
+              >
+                <IconX size={18} stroke={1.8} />
+              </TooltipTrigger>
+              <TooltipContent>{tr("settings.close")}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
 
           {section === "appearance" && (
             <div className="gb-settings-pane">
@@ -381,22 +395,29 @@ export default function SettingsModal({
                         {tr("appearance.stepsDesc")}
                       </span>
                     </div>
-                    <div className="gb-segmented">
-                      <button
-                        type="button"
-                        className={prefs.steps === "default" ? "is-active" : ""}
-                        onClick={() => updatePref("steps", "default")}
-                      >
-                        {tr("appearance.default")}
-                      </button>
-                      <button
-                        type="button"
-                        className={prefs.steps === "verbose" ? "is-active" : ""}
-                        onClick={() => updatePref("steps", "verbose")}
-                      >
-                        {tr("appearance.verbose")}
-                      </button>
-                    </div>
+                    <Tabs
+                      value={prefs.steps}
+                      onValueChange={(value) => {
+                        if (value === "default" || value === "verbose") {
+                          updatePref("steps", value);
+                        }
+                      }}
+                    >
+                      <TabsList className="gb-segmented">
+                        <TabsTrigger
+                          value="default"
+                          className={prefs.steps === "default" ? "is-active" : ""}
+                        >
+                          {tr("appearance.default")}
+                        </TabsTrigger>
+                        <TabsTrigger
+                          value="verbose"
+                          className={prefs.steps === "verbose" ? "is-active" : ""}
+                        >
+                          {tr("appearance.verbose")}
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                   </div>
                 </div>
               </section>
@@ -407,7 +428,7 @@ export default function SettingsModal({
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.theme")}</span>
                     <div className="gb-segmented gb-segmented--icons">
-                      <button
+                      <Button
                         type="button"
                         className={prefs.theme === "system" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "system")}
@@ -415,8 +436,8 @@ export default function SettingsModal({
                         aria-label="System theme"
                       >
                         <IconDeviceDesktop size={15} stroke={1.7} />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         className={prefs.theme === "light" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "light")}
@@ -424,8 +445,8 @@ export default function SettingsModal({
                         aria-label="Light theme"
                       >
                         <IconSun size={15} stroke={1.7} />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         className={prefs.theme === "dark" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "dark")}
@@ -433,58 +454,72 @@ export default function SettingsModal({
                         aria-label="Dark theme"
                       >
                         <IconMoon size={15} stroke={1.7} />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.contrast")}</span>
                     <div className="gb-segmented">
-                      <button
+                      <Button
                         type="button"
                         className={prefs.contrast === "default" ? "is-active" : ""}
                         onClick={() => updatePref("contrast", "default")}
                       >
                         {tr("appearance.default")}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         className={prefs.contrast === "strong" ? "is-active" : ""}
                         onClick={() => updatePref("contrast", "strong")}
                       >
                         {tr("appearance.strong")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.font")}</span>
-                    <select
-                      className="gb-settings-select"
+                    <Select
                       value={prefs.font}
-                      onChange={(e) => updatePref("font", e.target.value)}
-                      aria-label="Font family"
+                      onValueChange={(value) => {
+                        if (typeof value === "string") updatePref("font", value);
+                      }}
                     >
-                      <option value="System">System Sans</option>
-                      <option value="Inter">Inter</option>
-                      <option value="Geist">Geist</option>
-                      <option value="Mono">Monospace</option>
-                    </select>
+                      <SelectTrigger className="gb-settings-select" aria-label="Font family">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="System">System Sans</SelectItem>
+                          <SelectItem value="Inter">Inter</SelectItem>
+                          <SelectItem value="Geist">Geist</SelectItem>
+                          <SelectItem value="Mono">Monospace</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.fontSize")}</span>
-                    <select
-                      className="gb-settings-select"
+                    <Select
                       value={prefs.fontSize}
-                      onChange={(e) => updatePref("fontSize", e.target.value)}
-                      aria-label="Font size"
+                      onValueChange={(value) => {
+                        if (typeof value === "string") updatePref("fontSize", value);
+                      }}
                     >
-                      <option value="13px">13px</option>
-                      <option value="14px">14px</option>
-                      <option value="15px">15px</option>
-                      <option value="16px">16px</option>
-                    </select>
+                      <SelectTrigger className="gb-settings-select" aria-label="Font size">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="13px">13px</SelectItem>
+                          <SelectItem value="14px">14px</SelectItem>
+                          <SelectItem value="15px">15px</SelectItem>
+                          <SelectItem value="16px">16px</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </section>
@@ -495,7 +530,7 @@ export default function SettingsModal({
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.preset")}</span>
                     <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                      <button
+                      <Button
                         type="button"
                         className="gb-settings-icon-btn"
                         onClick={resetColors}
@@ -503,7 +538,7 @@ export default function SettingsModal({
                         aria-label={tr("appearance.reset")}
                       >
                         <IconRotateClockwise size={14} stroke={1.8} />
-                      </button>
+                      </Button>
                       <span className="gb-settings-pill-static">{tr("appearance.defaultDark")}</span>
                     </div>
                   </div>
@@ -511,7 +546,7 @@ export default function SettingsModal({
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.background")}</span>
                     <label className="gb-color-pill">
-                      <input
+                      <Input
                         type="color"
                         value={prefs.bg}
                         onChange={(e) => updatePref("bg", e.target.value.toUpperCase())}
@@ -523,7 +558,7 @@ export default function SettingsModal({
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.foreground")}</span>
                     <label className="gb-color-pill">
-                      <input
+                      <Input
                         type="color"
                         value={prefs.fg}
                         onChange={(e) => updatePref("fg", e.target.value.toUpperCase())}
@@ -535,7 +570,7 @@ export default function SettingsModal({
                   <div className="gb-settings-row">
                     <span className="gb-settings-row-label">{tr("appearance.accent")}</span>
                     <label className="gb-color-pill">
-                      <input
+                      <Input
                         type="color"
                         value={prefs.accent}
                         onChange={(e) => updatePref("accent", e.target.value.toUpperCase())}
@@ -579,7 +614,7 @@ export default function SettingsModal({
                       <span className="gb-settings-row-desc">{tr("general.languageDesc")}</span>
                     </div>
                     <div className="gb-segmented" role="radiogroup" aria-label={tr("general.language")}>
-                      <button
+                      <Button
                         type="button"
                         role="radio"
                         aria-checked={locale === "es"}
@@ -587,8 +622,8 @@ export default function SettingsModal({
                         onClick={() => setLocale("es")}
                       >
                         {tr("language.es")}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         role="radio"
                         aria-checked={locale === "en"}
@@ -596,7 +631,7 @@ export default function SettingsModal({
                         onClick={() => setLocale("en")}
                       >
                         {tr("language.en")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -621,15 +656,11 @@ export default function SettingsModal({
                         {tr("notifications.soundDesc")}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!muted}
-                      className={`gb-switch${!muted ? " is-on" : ""}`}
-                      onClick={toggleMute}
-                    >
-                      <span className="gb-switch-thumb" />
-                    </button>
+                    <Switch
+                      checked={!muted}
+                      onCheckedChange={() => toggleMute()}
+                      aria-label={tr("notifications.sound")}
+                    />
                   </div>
 
                   <div className="gb-settings-row">
@@ -637,14 +668,14 @@ export default function SettingsModal({
                       <span className="gb-settings-row-label">{tr("notifications.test")}</span>
                       <span className="gb-settings-row-desc">{tr("notifications.testDesc")}</span>
                     </div>
-                    <button
+                    <Button
                       type="button"
                       className="gb-settings-pill-btn"
                       onClick={() => beep("done")}
                     >
                       <IconVolume size={14} stroke={1.8} />
                       {tr("notifications.play")}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </section>
@@ -731,7 +762,7 @@ export default function SettingsModal({
                       {tr("providers.hint")}
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     className="gb-settings-icon-btn"
                     onClick={() => setProvidersReload((n) => n + 1)}
@@ -740,7 +771,7 @@ export default function SettingsModal({
                     disabled={savingProvider !== null || removingKeys}
                   >
                     <IconRefresh size={14} stroke={1.8} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </div>
 
                 {providersError && (
@@ -795,10 +826,10 @@ export default function SettingsModal({
                               </div>
                             </div>
                             {connected && (
-                              <span className="gb-provider-badge">
+                              <Badge variant="secondary" className="gb-provider-badge">
                                 <IconCircleCheck size={13} stroke={2} aria-hidden="true" />
                                 {tr("providers.connected")}
-                              </span>
+                              </Badge>
                             )}
                           </div>
                           <div className="gb-provider-form">
@@ -806,7 +837,7 @@ export default function SettingsModal({
                               {tr("providers.apiKey")}
                             </label>
                             <div className="gb-provider-controls">
-                              <input
+                              <Input
                                 id={inputId}
                                 className="gb-provider-input"
                                 type="password"
@@ -825,7 +856,7 @@ export default function SettingsModal({
                                 disabled={disabled}
                                 aria-label={`${tr("providers.apiKey")} · ${label}`}
                               />
-                              <button
+                              <Button
                                 type="button"
                                 className="gb-provider-save"
                                 onClick={() => void saveProviderKey(provider)}
@@ -833,7 +864,7 @@ export default function SettingsModal({
                               >
                                 <IconPlugConnected size={14} stroke={1.9} aria-hidden="true" />
                                 {saving ? tr("providers.saving") : tr("providers.save")}
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         </article>
@@ -861,10 +892,10 @@ export default function SettingsModal({
                       </div>
                     </div>
                     {connectedIds.includes(customId.trim()) && (
-                      <span className="gb-provider-badge">
+                      <Badge variant="secondary" className="gb-provider-badge">
                         <IconCircleCheck size={13} stroke={2} aria-hidden="true" />
                         {tr("providers.connected")}
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   <div className="gb-provider-form">
@@ -873,7 +904,7 @@ export default function SettingsModal({
                         <label className="gb-provider-label" htmlFor="provider-custom-id">
                           {tr("providers.customId")}
                         </label>
-                        <input
+                        <Input
                           id="provider-custom-id"
                           className="gb-provider-input"
                           value={customId}
@@ -886,7 +917,7 @@ export default function SettingsModal({
                         <label className="gb-provider-label" htmlFor="provider-custom-base">
                           {tr("providers.customBase")}
                         </label>
-                        <input
+                        <Input
                           id="provider-custom-base"
                           className="gb-provider-input"
                           value={customBaseURL}
@@ -900,7 +931,7 @@ export default function SettingsModal({
                       {tr("providers.customKey")}
                     </label>
                     <div className="gb-provider-controls">
-                      <input
+                      <Input
                         id="provider-custom-key"
                         className="gb-provider-input"
                         type="password"
@@ -913,7 +944,7 @@ export default function SettingsModal({
                         disabled={savingProvider !== null || removingKeys}
                         aria-label={`${tr("providers.customKey")} · ${tr("providers.custom")}`}
                       />
-                      <button
+                      <Button
                         type="button"
                         className="gb-provider-save"
                         onClick={() => void saveCustomProvider()}
@@ -926,13 +957,13 @@ export default function SettingsModal({
                       >
                         <IconPlugConnected size={14} stroke={1.9} aria-hidden="true" />
                         {savingProvider === "__custom__" ? tr("providers.saving") : tr("providers.save")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </article>
 
                 {connectedIds.length > 0 && (
-                  <div className="gb-settings-card gb-providers-connected">
+                  <Card className="gb-settings-card gb-providers-connected">
                     <div className="gb-settings-row">
                       <div className="gb-settings-row-copy">
                         <span className="gb-settings-row-label">{tr("providers.connectedTitle")}</span>
@@ -942,7 +973,7 @@ export default function SettingsModal({
                           ))}
                         </span>
                       </div>
-                      <button
+                      <Button
                         type="button"
                         className="gb-provider-danger"
                         onClick={() => void removeAllProviderKeys()}
@@ -950,15 +981,16 @@ export default function SettingsModal({
                       >
                         <IconTrash size={14} stroke={1.9} aria-hidden="true" />
                         {removingKeys ? tr("providers.deleting") : tr("providers.delete")}
-                      </button>
+                      </Button>
                     </div>
-                  </div>
+                  </Card>
                 )}
               </section>
             </div>
           )}
         </main>
-      </div>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

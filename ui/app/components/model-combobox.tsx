@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getModelCatalog, type CatalogModel } from "../lib/api";
 
 /**
@@ -29,6 +29,7 @@ export default function ModelCombobox({
   const [catalog, setCatalog] = useState<CatalogModel[] | null>(null);
   const [highlight, setHighlight] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
   const activeProvider = provider.trim() || "magpie";
 
   // Switching providers invalidates the loaded list: the next open must fetch
@@ -130,9 +131,9 @@ export default function ModelCombobox({
         onKeyDown={onKeyDown}
       />
       {open && (
-        <div className="model-combobox-list" id="model-combobox-list" role="listbox">
+        <div className="model-combobox-list" id={listId} role="listbox" aria-label="Model catalog">
           {catalog === null && (
-            <div className="model-combobox-empty">Loading catalog…</div>
+            <div className="model-combobox-empty" role="status">Loading catalog…</div>
           )}
           {catalog !== null && !filtered.length && (
             <div className="model-combobox-empty">
@@ -160,7 +161,7 @@ export default function ModelCombobox({
                   : undefined
               }
             >
-              <span className="model-combobox-id">{m.id}</span>
+              <span className="model-combobox-id" title={m.id}>{m.id}</span>
               {m.known === false ? (
                 <span className="model-combobox-unusable" title="Not in OpenCode's registry">
                   not in OpenCode

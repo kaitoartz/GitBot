@@ -24,6 +24,17 @@ import {
   IconGridDots,
 } from "@tabler/icons-react";
 
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Separator } from "@/components/ui/separator";
+
 type Theme = "light" | "dark" | "system";
 
 function resolveTheme(stored: Theme | null): Theme {
@@ -37,6 +48,7 @@ function resolveTheme(stored: Theme | null): Theme {
 export default function DesignSystemShowcase() {
   const [theme, setTheme] = useState<Theme>("system");
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const applyTheme = useCallback((next: Theme) => {
     setTheme(next);
@@ -136,52 +148,69 @@ export default function DesignSystemShowcase() {
           <div className="ds-grid">
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Primary</h3>
+                <h3 className="ds-card-label">Button (default / primary)</h3>
                 <div className="ds-btn-group">
-                  <button className="ds-btn-primary">Guardar</button>
-                  <button className="ds-btn-primary is-active">Activo</button>
-                  <button className="ds-btn-primary" disabled>Deshabilitado</button>
+                  <Button>Guardar cambios</Button>
+                  <Button size="sm">Guardar</Button>
+                  <Button disabled>Deshabilitado</Button>
+                  <Button className="ds-btn-loading" disabled>
+                    Cargando<span className="ds-loading-dots" />
+                  </Button>
+                </div>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> label + ícono opcional (data-[slot=icon]). <strong>No usar:</strong> más de un primario por vista/modal.
+                </p>
+                <p className="ds-pillar">
+                  <strong>Do:</strong> verbo en infinitivo ("Guardar cambios"). <strong>Don't:</strong> hardcodear hex; usar variantes default/outline/ghost/destructive.
+                </p>
+                <p className="ds-pillar">
+                  <strong>Edge:</strong> loading = disabled + spinner; disabled = opacity 0.5, no pointer-events. <strong>A11y:</strong> focus-visible ring, Enter/Space activan.
+                </p>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Button (outline / secondary)</h3>
+                <div className="ds-btn-group">
+                  <Button variant="outline">Cancelar</Button>
+                  <Button variant="secondary" size="sm">Secundario</Button>
+                  <Button variant="outline" disabled>Deshabilitado</Button>
+                </div>
+                <p className="ds-pillar">
+                  <strong>Microcopy:</strong> sentence case, sin punto final.
+                </p>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Button (ghost)</h3>
+                <div className="ds-btn-group">
+                  <Button variant="ghost">Más acciones</Button>
+                  <Button variant="ghost" disabled>Deshabilitado</Button>
                 </div>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Secondary</h3>
+                <h3 className="ds-card-label">Button (destructive)</h3>
                 <div className="ds-btn-group">
-                  <button className="ds-btn-secondary">Cancelar</button>
-                  <button className="ds-btn-secondary is-active">Activo</button>
-                  <button className="ds-btn-secondary" disabled>Deshabilitado</button>
+                  <Button variant="destructive">Eliminar</Button>
+                  <Button variant="destructive" disabled>Deshabilitado</Button>
                 </div>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Ghost</h3>
+                <h3 className="ds-card-label">Button (icon)</h3>
                 <div className="ds-btn-group">
-                  <button className="ds-btn-ghost">Más acciones</button>
-                  <button className="ds-btn-ghost is-active">Activo</button>
-                  <button className="ds-btn-ghost" disabled>Deshabilitado</button>
+                  <Button variant="ghost" size="icon"><IconPlus size={14} stroke={1.8} /></Button>
+                  <Button variant="ghost" size="icon-sm" disabled>
+                    <IconDeviceDesktop size={14} stroke={1.8} />
+                  </Button>
                 </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Danger</h3>
-                <div className="ds-btn-group">
-                  <button className="ds-btn-danger">Eliminar</button>
-                  <button className="ds-btn-danger is-active">Activo</button>
-                  <button className="ds-btn-danger" disabled>Deshabilitado</button>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Icon</h3>
-                <div className="ds-btn-group">
-                  <button className="ds-btn-icon"><IconPlus size={14} stroke={1.8} /></button>
-                  <button className="ds-btn-icon is-active"><IconDeviceDesktop size={14} stroke={1.8} /></button>
-                  <button className="ds-btn-icon" disabled><IconX size={14} stroke={1.8} /></button>
-                </div>
+                <p className="ds-pillar">
+                  <strong>A11y:</strong> siempre darle aria-label si no hay texto visible.
+                </p>
               </div>
             </div>
           </div>
@@ -195,90 +224,99 @@ export default function DesignSystemShowcase() {
           <div className="ds-grid">
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Text input</h3>
-                <input type="text" className="ds-input" placeholder="Escribir algo..." />
-                <input type="text" className="ds-input" placeholder="Deshabilitado" disabled />
+                <h3 className="ds-card-label">Input (text)</h3>
+                <Input placeholder="Escribir algo..." />
+                <Input placeholder="Deshabilitado" disabled />
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> campo de texto con label asociado. <strong>No usar:</strong> sin label visible o aria-label.
+                </p>
+                <p className="ds-pillar">
+                  <strong>Edge:</strong> disabled = no editable, opacity 0.5; error = borde destructivo (aria-invalid). <strong>A11y:</strong> focus-visible ring, teclado nativo.
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Search</h3>
-                <div className="ds-search">
-                  <IconSearch size={14} stroke={1.8} />
-                  <input type="search" className="ds-input" placeholder="Buscar..." />
+                <h3 className="ds-card-label">Input (search)</h3>
+                <div className="ds-search-wrapper">
+                  <IconSearch size={14} stroke={1.8} className="ds-search-icon" />
+                  <Input placeholder="Buscar..." className="ds-search-input" />
                 </div>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
                 <h3 className="ds-card-label">Select</h3>
-                <select className="ds-select">
-                  <option>Seleccionar</option>
-                  <option>Opción 1</option>
-                  <option>Opción 2</option>
-                </select>
+                <Select defaultValue="lucide">
+                  <SelectTrigger>
+                    <SelectValue placeholder="Seleccionar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lucide">Lucide React</SelectItem>
+                    <SelectItem value="tabler">Tabler Icons</SelectItem>
+                    <SelectItem value="disabled" disabled>Opción deshabilitada</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="ds-pillar">
+                  <strong>No usar:</strong> <code>&lt;select&gt;</code> nativo; usar Select con SelectTrigger/SelectContent/SelectItem.
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Textarea</h3>
-                <textarea className="ds-textarea" placeholder="Texto más largo..."></textarea>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Checkbox</h3>
-                <label className="ds-checkbox">
-                  <input type="checkbox" /> Aceptar términos
-                </label>
-                <br />
-                <label className="ds-checkbox">
-                  <input type="checkbox" checked /> Activo
-                </label>
-                <br />
-                <label className="ds-checkbox">
-                  <input type="checkbox" disabled /> Deshabilitado
-                </label>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Radio</h3>
-                <label className="ds-radio">
-                  <input type="radio" name="ds-radio" /> Opción A
-                </label>
-                <br />
-                <label className="ds-radio">
-                  <input type="radio" name="ds-radio" checked /> Opción B
-                </label>
-                <br />
-                <label className="ds-radio">
-                  <input type="radio" name="ds-radio" disabled /> Opción C
-                </label>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Toggle</h3>
-                <button type="button" className="ds-switch" aria-checked="false">
-                  <span className="ds-switch-thumb" />
-                </button>
-                <button type="button" className="ds-switch is-on" aria-checked="true">
-                  <span className="ds-switch-thumb" />
-                </button>
-                <button type="button" className="ds-switch" disabled aria-checked="false">
-                  <span className="ds-switch-thumb" />
-                </button>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Segmented</h3>
-                <div className="ds-segmented">
-                  <button type="button" className="ds-btn-seg is-active">Todos</button>
-                  <button type="button" className="ds-btn-seg">Activos</button>
-                  <button type="button" className="ds-btn-seg">Archivados</button>
+                <h3 className="ds-card-label">Switch (toggle)</h3>
+                <div className="ds-switch-row">
+                  <Switch defaultChecked />
+                  <Switch defaultChecked={false} />
+                  <Switch disabled />
                 </div>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> raíz + pulgar (SwitchPrimitive.Root / Thumb). <strong>No usar:</strong> para acciones inmediatas; solo para estados encendido/apagado.
+                </p>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Badge</h3>
+                <div className="ds-badge-group">
+                  <Badge>Predeterminado</Badge>
+                  <Badge variant="secondary">Secundario</Badge>
+                  <Badge variant="destructive">Destructivo</Badge>
+                  <Badge variant="outline">Outline</Badge>
+                  <Badge variant="ghost">Ghost</Badge>
+                </div>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Tabs</h3>
+                <Tabs defaultValue="account">
+                  <TabsList>
+                    <TabsTrigger value="account">Cuenta</TabsTrigger>
+                    <TabsTrigger value="password">Contraseña</TabsTrigger>
+                    <TabsTrigger value="notifications" disabled>Notificaciones</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="account">Ajustes de cuenta.</TabsContent>
+                  <TabsContent value="password">Ajustes de contraseña.</TabsContent>
+                </Tabs>
+                <p className="ds-pillar">
+                  <strong>A11y:</strong> flechas左右 para navegar, Enter para activar, rol tablist por defecto.
+                </p>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Separator</h3>
+                <Separator />
+                <p className="ds-text-muted">Separador visual entre secciones.</p>
+              </div>
+            </div>
+            <div className="ds-card">
+              <div className="ds-card-body">
+                <h3 className="ds-card-label">Nota: Checkbox / Radio / Textarea</h3>
+                <p className="ds-text-muted">
+                  No existen como primitives en <code>ui/components/ui/</code> (solo los 10 listados en P6). Usar <code>Input</code> en lugar de textarea nativo y <code>Switch</code> en lugar de checkbox de binario cuando calce.
+                </p>
               </div>
             </div>
           </div>
@@ -292,69 +330,59 @@ export default function DesignSystemShowcase() {
           <div className="ds-grid">
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Alert (danger)</h3>
-                <div className="ds-alert ds-alert-danger">
-                  <IconAlertTriangle size={14} stroke={1.9} className="ds-alert-icon" />
-                  <span className="ds-alert-text">Operación no permitida en este bot.</span>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Alert (ok)</h3>
-                <div className="ds-alert ds-alert-ok">
-                  <IconCircleCheck size={14} stroke={2} className="ds-alert-icon" />
-                  <span className="ds-alert-text">Cambios guardados correctamente.</span>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Alert (warn)</h3>
-                <div className="ds-alert ds-alert-warn">
-                  <IconAlertTriangle size={14} stroke={1.9} className="ds-alert-icon" />
-                  <span className="ds-alert-text">Revisa la configuración antes de continuar.</span>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Alert (info)</h3>
-                <div className="ds-alert ds-alert-info">
-                  <IconInfoCircle size={14} stroke={1.9} className="ds-alert-icon" />
-                  <span className="ds-alert-text">Nueva versión disponible: v2.1.0.</span>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Toast</h3>
-                <button type="button" className="ds-btn-primary" onClick={() => {}}>Mostrar toast</button>
-                <div className="ds-toast">
-                  <IconBell size={14} stroke={1.8} className="ds-toast-icon" />
-                  <span className="ds-toast-text">Tu mensaje se envió correctamente.</span>
-                </div>
+                <h3 className="ds-card-label">Dialog (modal)</h3>
+                <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                  <DialogTrigger>
+                    <Button>Abrir modal</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Confirmar acción</DialogTitle>
+                      <DialogDescription>¿Estás seguro de continuar?</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+                        Cancelar
+                      </Button>
+                      <Button onClick={() => setIsDialogOpen(false)}>Aceptar</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> Root + Trigger + Content + Title + Description + Close. <strong>No usar:</strong> más de un modal abierto a la vez.
+                </p>
+                <p className="ds-pillar">
+                  <strong>Edge:</strong> Escape cierra; foco vuelve al trigger al cerrar. <strong>A11y:</strong> rol dialog, restore de foco, teclado (Tab/Enter/Esc).
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
                 <h3 className="ds-card-label">Tooltip</h3>
-                <button type="button" className="ds-btn-ghost" data-tip="Abrir configuración">
-                  <IconSettings size={14} stroke={1.8} />
-                </button>
-                <p className="ds-note">Hover sobre el ícono para ver el tooltip.</p>
+                <TooltipProvider delay={200}>
+                  <Tooltip>
+                  <TooltipTrigger>
+                    <Button variant="ghost" size="icon-sm">
+                      <IconSettings size={14} stroke={1.8} />
+                    </Button>
+                  </TooltipTrigger>
+                    <TooltipContent>Abrir configuración</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> Provider + Trigger + Content (+ Arrow). <strong>No usar:</strong> tooltip con información crítica (usar label visible).
+                </p>
+                <p className="ds-pillar">
+                  <strong>Edge:</strong> delay 200ms para evitar activación accidental; reposiciona en borders. <strong>A11y:</strong> aria-describedby en el trigger.
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Modal</h3>
-                <button type="button" className="ds-btn-primary" onClick={() => {}}>Abrir modal</button>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Confirmation</h3>
-                <button type="button" className="ds-btn-danger" onClick={() => {}}>Eliminar elemento</button>
+                <h3 className="ds-card-label">Nota: Alert / Toast</h3>
+                <p className="ds-text-muted">
+                  Alert y Toast no son primitives de <code>ui/components/ui/</code> (solo los 10 de P6). Reutilizar <code>Badge</code> para estados tipo alerta y <code>Dialog</code> para confirmaciones hasta que existan primitives dedicados.
+                </p>
               </div>
             </div>
           </div>
@@ -369,68 +397,42 @@ export default function DesignSystemShowcase() {
             <div className="ds-card">
               <div className="ds-card-body">
                 <h3 className="ds-card-label">Card</h3>
-                <div className="ds-card-preview">
-                  <div className="ds-card-preview-head">
-                    <span className="ds-badge ds-badge-brand">Nuevo</span>
-                  </div>
-                  <div className="ds-card-preview-body">
-                    <h4 className="ds-card-preview-title">Título de la card</h4>
-                    <p className="ds-card-preview-desc">Descripción breve de la tarjeta con contenido de ejemplo.</p>
-                  </div>
-                </div>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Título de la card</CardTitle>
+                    <CardDescription>Descripción breve de la tarjeta con contenido de ejemplo.</CardDescription>
+                  </CardHeader>
+                  <CardContent>Contenido principal de la card.</CardContent>
+                  <CardFooter>
+                    <Badge variant="outline">Nuevo</Badge>
+                  </CardFooter>
+                </Card>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> Card + Header + Title + Description + Content + Footer. <strong>No usar:</strong> cards dentro de cards con doble borde.
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Badges</h3>
+                <h3 className="ds-card-label">Badge (estados)</h3>
                 <div className="ds-badge-group">
-                  <span className="ds-badge ds-badge-brand">Brand</span>
-                  <span className="ds-badge ds-badge-ok">OK</span>
-                  <span className="ds-badge ds-badge-warn">Warn</span>
-                  <span className="ds-badge ds-badge-danger">Danger</span>
-                  <span className="ds-badge ds-badge-info">Info</span>
-                  <span className="ds-badge ds-badge-ghost">Ghost</span>
+                  <Badge>Predeterminado</Badge>
+                  <Badge variant="secondary">Secundario</Badge>
+                  <Badge variant="destructive">Destructivo</Badge>
+                  <Badge variant="outline">Outline</Badge>
+                  <Badge variant="ghost">Ghost</Badge>
                 </div>
+                <p className="ds-pillar">
+                  <strong>Anatomía:</strong> pill con texto corto, variant opcional. <strong>No usar:</strong> badges largos (truncan).
+                </p>
               </div>
             </div>
             <div className="ds-card">
               <div className="ds-card-body">
-                <h3 className="ds-card-label">Status pills</h3>
-                <div className="ds-pill-group">
-                  <span className="ds-pill ds-pill-online"><span className="ds-pill-dot" /> Online</span>
-                  <span className="ds-pill ds-pill-away"><span className="ds-pill-dot" /> Ausente</span>
-                  <span className="ds-pill ds-pill-offline"><span className="ds-pill-dot" /> Desconectado</span>
-                  <span className="ds-pill ds-pill-working"><span className="ds-pill-dot" style={{ background: "var(--brand-leaf)" }} /> Working</span>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Avatars</h3>
-                <div className="ds-avatar-group">
-                  <div className="ds-avatar ds-avatar-sm" style={{ background: "var(--brand-sun)" }}>A</div>
-                  <div className="ds-avatar" style={{ background: "var(--brand-candy)" }}>B</div>
-                  <div className="ds-avatar ds-avatar-lg" style={{ background: "var(--brand-ember)" }}>C</div>
-                  <div className="ds-avatar ds-avatar-xl" style={{ background: "var(--brand-leaf)" }}>D</div>
-                </div>
-              </div>
-            </div>
-            <div className="ds-card">
-              <div className="ds-card-body">
-                <h3 className="ds-card-label">Progress</h3>
-                <div className="ds-progress-row">
-                  <span className="ds-progress-label">Carga</span>
-                  <div className="ds-progress">
-                    <div className="ds-progress-bar" style={{ width: "65%" }} />
-                  </div>
-                  <span className="ds-progress-value">65%</span>
-                </div>
-                <div className="ds-progress-row">
-                  <span className="ds-progress-label">Sincronizando</span>
-                  <div className="ds-progress ds-progress-indeterminate">
-                    <div className="ds-progress-bar" style={{ width: "100%" }} />
-                  </div>
-                </div>
+                <h3 className="ds-card-label">Nota: Status pills / Avatars / Progress</h3>
+                <p className="ds-text-muted">
+                  No existen como primitives en <code>ui/components/ui/</code> (solo los 10 de P6). Reutilizar <code>Badge</code> para pills de estado y <code>Card</code> como contenedor de avatar hasta que existan primitives dedicados.
+                </p>
               </div>
             </div>
           </div>
@@ -633,6 +635,67 @@ export default function DesignSystemShowcase() {
             </div>
           </div>
         </section>
+
+        <style jsx>{`
+          .ds-loading-dots {
+            display: inline-flex;
+            gap: 2px;
+          }
+          .ds-loading-dots::after {
+            content: "...";
+            animation: dsLoading 1.4s infinite;
+          }
+          @keyframes dsLoading {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-4px); }
+          }
+          .ds-pillar {
+            margin: 6px 0 0;
+            font-size: 11.5px;
+            color: var(--muted);
+            line-height: 1.45;
+          }
+          .ds-text-muted {
+            color: var(--muted);
+            font-size: 12.5px;
+          }
+          .ds-search-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: var(--surface);
+            padding: 2px 10px;
+            width: 220px;
+          }
+          .ds-search-icon {
+            color: var(--muted);
+            flex-shrink: 0;
+          }
+          .ds-search-input {
+            border: none;
+            background: transparent;
+            outline: none;
+            width: 100%;
+            font: inherit;
+            font-size: 12.5px;
+            color: var(--text);
+          }
+          .ds-search-input::placeholder {
+            color: var(--faint);
+          }
+          .ds-switch-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+          }
+          .ds-badge-group {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+          }
+        `}</style>
       </main>
     </div>
   );

@@ -27,7 +27,7 @@ export default function NewBotButton({ onClick }: { onClick?: () => void }) {
   }, []);
 
   return (
-    <button ref={ref} type="button" className="new-bot" onClick={onClick} aria-label="Create bot" data-tip="Create bot">
+    <button ref={ref} type="button" className="new-bot" onClick={onClick} aria-label="Create bot" data-tip="Create bot" title="Create bot">
       <svg
         className="dash-frame"
         viewBox={`0 0 ${box.w} ${box.h}`}

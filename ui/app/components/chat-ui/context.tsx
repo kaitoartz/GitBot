@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 
 export interface UsageData {
   scope: "turn" | "session";
@@ -168,7 +169,7 @@ function Trigger({ children }: { children?: ReactNode }) {
     else if (pct >= 60) contextColor = "var(--amber)";
   }
   return (
-    <button type="button" data-slot="context-trigger" aria-label="Context details">
+    <Button type="button" data-slot="context-trigger" aria-label="Context details">
       {children ?? (
         <>
           <span style={{ color: pct !== null || used > 0 ? contextColor : undefined }}>
@@ -177,7 +178,7 @@ function Trigger({ children }: { children?: ReactNode }) {
           <span>{formatCost(cost)}</span>
         </>
       )}
-    </button>
+    </Button>
   );
 }
 

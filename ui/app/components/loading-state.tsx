@@ -88,8 +88,8 @@ export default function LoadingState({
   return (
     <div role="status" className="thinking">
       <LoaderGrid delays={delays} dur={dur} round={round} />
-      <span className="thinking-label">{label ?? "Churning"}</span>
-      <span className="thinking-elapsed">{elapsed}</span>
+      <span className="thinking-label">{label ?? "Working"}</span>
+      <span className="thinking-elapsed" aria-label={`Elapsed ${elapsed}`}>{elapsed}</span>
     </div>
   );
 }
