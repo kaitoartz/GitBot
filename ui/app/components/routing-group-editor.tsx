@@ -28,6 +28,7 @@ import {
   type GroupSource,
   type RoutingGroup,
 } from "../lib/api";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 // Editor for one routing group: an ordered list of provider/model entries.
 // Order is failover order (first entry is active). Budgets are optional and
@@ -43,6 +44,8 @@ export default function RoutingGroupEditor({
   onSaved: (group: RoutingGroup) => void;
   onDeleted: (id: string) => void;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [name, setName] = useState(group?.name ?? "");
   const [models, setModels] = useState<string[]>(group?.models ?? []);
   const [budgets, setBudgets] = useState<Record<string, string>>(() => {
@@ -93,7 +96,7 @@ export default function RoutingGroupEditor({
       (err) => {
         if (!alive) return;
         setCatalogSource("unavailable");
-        setCatalogError(err instanceof Error ? err.message : "Catalog unavailable");
+        setCatalogError(err instanceof Error ? err.message : tr("routing.catalogUnavailable"));
       },
     );
     getCatalogSubProviders(catalogProvider).then(
@@ -148,7 +151,7 @@ export default function RoutingGroupEditor({
     // provider, so the common slip does not have to be redone by hand.
     if (!clean.includes("/") && !clean.startsWith("group:")) clean = `${catalogProvider}/${clean}`;
     if (models.includes(clean)) {
-      setError(`${clean} is already in this group`);
+      setError(`${clean} ${tr("routing.modelAlreadyAdded")}`);
       return;
     }
     setError(null);
@@ -202,13 +205,13 @@ export default function RoutingGroupEditor({
 
   function save() {
     if (!name.trim()) {
-      setError("Name the group first.");
+      setError(tr("routing.nameRequired"));
       return;
     }
     if (dynamic) {
       const source = buildSource();
       if (!source) {
-        setError("Dynamic mode needs a provider (e.g. magpie).");
+        setError(tr("routing.dynamicProviderRequired"));
         return;
       }
       setBusy(true);
@@ -224,13 +227,13 @@ export default function RoutingGroupEditor({
         },
         (err) => {
           setBusy(false);
-          setError(err instanceof Error ? err.message : "Save failed");
+          setError(err instanceof Error ? err.message : tr("routing.saveFailed"));
         },
       );
       return;
     }
     if (!models.length) {
-      setError("Add at least one model.");
+      setError(tr("routing.addModelRequired"));
       return;
     }
     const narrowing: Record<string, number> = {};
@@ -261,25 +264,25 @@ export default function RoutingGroupEditor({
         if (err instanceof ApiError && err.extra?.unknown) {
           const unknown = err.extra.unknown as { provider: string; models: string[] }[];
           const list = unknown.flatMap((u) => u.models.map((m) => `${u.provider}/${m}`));
-          setError(`Not in the live catalog: ${list.join(", ")}`);
+          setError(`${tr("routing.notLiveCatalog")} ${list.join(", ")}`);
           return;
         }
         if (err instanceof ApiError && err.extra?.notInOpenCode) {
           const notKnown = err.extra.notInOpenCode as { provider: string; models: string[] }[];
           const list = notKnown.flatMap((u) => u.models.map((m) => `${u.provider}/${m}`));
           setError(
-            `OpenCode's registry does not know: ${list.join(", ")}. Add them to ~/.config/opencode/opencode.json, or a turn on them fails with Model not found.`,
+            `${tr("routing.registryUnknown")} ${list.join(", ")}. ${tr("routing.registryAction")}`,
           );
           return;
         }
-        setError(err instanceof Error ? err.message : "Save failed");
+        setError(err instanceof Error ? err.message : tr("routing.saveFailed"));
       },
     );
   }
 
   function removeGroup() {
     if (!group) return;
-    if (!confirm(`Delete routing group "${group.name}"?`)) return;
+    if (!confirm(`${tr("routing.deleteConfirm")} "${group.name}"?`)) return;
     setBusy(true);
     setError(null);
     deleteRoutingGroup(group.id).then(
@@ -289,7 +292,7 @@ export default function RoutingGroupEditor({
       },
       (err) => {
         setBusy(false);
-        setError(err instanceof Error ? err.message : "Delete failed");
+        setError(err instanceof Error ? err.message : tr("routing.deleteFailed"));
       },
     );
   }
@@ -302,12 +305,12 @@ export default function RoutingGroupEditor({
       (res) => {
         setBusy(false);
         setNotice(
-          `Ledger cleared. ${res.threads} thread(s) will start at ${group.models[0] ?? "the first model"}.`,
+          `${tr("routing.ledgerCleared")} ${res.threads} ${tr("routing.threadsWillStart")} ${group.models[0] ?? "the first model"}.`,
         );
       },
       (err) => {
         setBusy(false);
-        setError(err instanceof Error ? err.message : "Reset failed");
+        setError(err instanceof Error ? err.message : tr("routing.resetFailed"));
       },
     );
   }
@@ -326,26 +329,26 @@ export default function RoutingGroupEditor({
           onSaved({ ...res.group, spentToday: group.spentToday ?? {} });
           setNotice(
             res.refreshed
-              ? `Refreshed from ${res.group.source?.provider ?? "catalog"}: ${res.count} models.`
-              : `Not dynamic — kept ${res.group.models.length} models.`,
+              ? `${tr("routing.refreshedFrom")} ${res.group.source?.provider ?? "catalog"}: ${res.count} ${tr("routing.modelsPeriod")}`
+              : `${tr("routing.notDynamicKept")} ${res.group.models.length} ${tr("routing.modelsPeriod")}`,
           );
         } else {
-          setNotice("Refreshed.");
+          setNotice(tr("routing.refreshedNotice"));
         }
       },
       (err) => {
         setBusy(false);
-        setError(err instanceof Error ? err.message : "Refresh failed");
+        setError(err instanceof Error ? err.message : tr("routing.refreshFailedError"));
       },
     );
   }
 
   const sourceLabel =
     catalogSource === "live"
-      ? `${catalog.length} live models from Magpie`
+      ? `${catalog.length} ${tr("routing.liveModelsMagpie")}`
       : catalogSource === "cache"
-        ? `${catalog.length} cached models`
-        : "catalog unavailable — add models manually";
+        ? `${catalog.length} ${tr("routing.cachedModels")}`
+        : tr("routing.catalogManual");
 
   // Saved refs OpenCode never registered: each one is a dead failover hop.
   const deadRefs = new Set(
@@ -363,14 +366,14 @@ export default function RoutingGroupEditor({
         className="modal routing-modal gb-routing-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Routing group"
+        aria-label={tr("routing.group")}
       >
         <div className="modal-head routing-modal-head">
           <div className="routing-modal-title">
             <span className="routing-eyebrow">
-              <IconRoute size={13} stroke={1.9} aria-hidden="true" /> Routing
+              <IconRoute size={13} stroke={1.9} aria-hidden="true" /> {tr("routing.routing")}
             </span>
-            <h2>{group ? "Edit routing group" : "New routing group"}</h2>
+            <h2>{group ? tr("routing.editGroup") : tr("routing.newGroup")}</h2>
           </div>
           <CloseButton disabled={busy} onClick={onClose} />
         </div>
@@ -378,24 +381,24 @@ export default function RoutingGroupEditor({
         <div className="routing-pane">
           <section className="routing-card">
             <header className="routing-card-head">
-              <h3>General</h3>
-              <p>Name the group and decide what happens when a model runs out.</p>
+              <h3>{tr("nav.general")}</h3>
+              <p>{tr("routing.generalDesc")}</p>
             </header>
             <div className="routing-card-body">
               <div className="routing-field">
-                <label htmlFor="routing-name">Name</label>
+                <label htmlFor="routing-name">{tr("routing.name")}</label>
                 <input
                   id="routing-name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="Cheap fallbacks"
-                  aria-label="Routing group name"
+                  placeholder={tr("routing.namePlaceholder")}
+                  aria-label={tr("routing.groupName")}
                 />
               </div>
 
               <div className="routing-field">
-                <span className="routing-field-label">When a model runs out</span>
-                <div className="routing-segmented" role="radiogroup" aria-label="When a model runs out">
+                <span className="routing-field-label">{tr("routing.modelRunsOut")}</span>
+                <div className="routing-segmented" role="radiogroup" aria-label={tr("routing.modelRunsOut")}>
                   <button
                     type="button"
                     role="radio"
@@ -404,7 +407,7 @@ export default function RoutingGroupEditor({
                     disabled={busy}
                     onClick={() => setOnError("rotate")}
                   >
-                    Move to the next model
+                    {tr("routing.nextModel")}
                   </button>
                   <button
                     type="button"
@@ -414,7 +417,7 @@ export default function RoutingGroupEditor({
                     disabled={busy}
                     onClick={() => setOnError("fail")}
                   >
-                    Stop the turn
+                    {tr("routing.stopTurn")}
                   </button>
                 </div>
               </div>
@@ -424,47 +427,46 @@ export default function RoutingGroupEditor({
           <section className={`routing-card routing-dynamic${dynamic ? " is-active" : ""}`}>
             <div className="routing-card-head routing-toggle-head">
               <div>
-                <h3>Dynamic catalog</h3>
+                <h3>{tr("routing.dynamicCatalog")}</h3>
                 <p>
-                  The server pulls the model list from the provider&rsquo;s live /v1/models on
-                  save, on refresh, and at startup — so the group never holds stale ids.
+                  {tr("routing.dynamicDesc")}
                 </p>
               </div>
-              <Switch checked={dynamic} onCheckedChange={setDynamic} aria-label="Pull models from the provider catalog" disabled={busy} />
+              <Switch checked={dynamic} onCheckedChange={setDynamic} aria-label={tr("routing.pullProviderCatalog")} disabled={busy} />
             </div>
             {dynamic && (
               <div className="routing-card-body routing-dynamic-fields">
                 <div className="routing-field-grid">
                   <div className="routing-field">
-                    <label htmlFor="routing-provider">Provider</label>
+                    <label htmlFor="routing-provider">{tr("routing.provider")}</label>
                     <input
                       id="routing-provider"
                       value={srcProvider}
                       onChange={(event) => setSrcProvider(event.target.value)}
                       placeholder="magpie"
-                      aria-label="Catalog provider"
+                      aria-label={tr("routing.catalogProvider")}
                       disabled={busy}
                     />
                   </div>
                   <div className="routing-field">
-                    <label htmlFor="routing-include">Include (regex)</label>
+                    <label htmlFor="routing-include">{tr("routing.includeRegex")}</label>
                     <input
                       id="routing-include"
                       value={srcInclude}
                       onChange={(event) => setSrcInclude(event.target.value)}
                       placeholder="^auto/"
-                      aria-label="Include filter regex"
+                      aria-label={tr("routing.includeFilterRegex")}
                       disabled={busy}
                     />
                   </div>
                   <div className="routing-field">
-                    <label htmlFor="routing-exclude">Exclude (regex)</label>
+                    <label htmlFor="routing-exclude">{tr("routing.excludeRegex")}</label>
                     <input
                       id="routing-exclude"
                       value={srcExclude}
                       onChange={(event) => setSrcExclude(event.target.value)}
                       placeholder="pre-mock_"
-                      aria-label="Exclude filter regex"
+                      aria-label={tr("routing.excludeFilterRegex")}
                       disabled={busy}
                     />
                   </div>
@@ -473,8 +475,7 @@ export default function RoutingGroupEditor({
                 {lanes.length > 0 && (
                   <div className="routing-lanes">
                     <p className="routing-dynamic-hint">
-                      Gateway lanes — leave empty to use every model. Pick one or two to keep the
-                      group small and same-family.
+                      {tr("routing.gatewayHint")}
                     </p>
                     <div className="routing-lane-chips">
                       {lanes.map((lane) => {
@@ -495,7 +496,7 @@ export default function RoutingGroupEditor({
                                 <TooltipContent>{lane.sample.join(", ")}</TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
-                            <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} free` : ""}</Badge>
+                            <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} ${tr("routing.free")}` : ""}</Badge>
                           </button>
                         );
                       })}
@@ -505,20 +506,20 @@ export default function RoutingGroupEditor({
 
                 <div className="routing-options-row">
                   <label className="routing-switch-label">
-                    <Switch checked={srcOnlyFree} onCheckedChange={setSrcOnlyFree} aria-label="Only free models" disabled={busy} />
-                    <span>Only free models</span>
+                    <Switch checked={srcOnlyFree} onCheckedChange={setSrcOnlyFree} aria-label={tr("routing.onlyFreeModels")} disabled={busy} />
+                    <span>{tr("routing.onlyFreeModels")}</span>
                   </label>
                   {group?.sourceStatus && (
                     <span className="routing-dynamic-status">
                       {group.sourceStatus.error ? (
-                        <>last refresh failed: {group.sourceStatus.error}</>
+                        <>{tr("routing.refreshFailed")}: {group.sourceStatus.error}</>
                       ) : (
                         <>
-                          {group.sourceStatus.count} models
+                          {group.sourceStatus.count} {tr("routing.models")}
                           {group.sourceStatus.skipped
-                            ? ` · ${group.sourceStatus.skipped} dropped (not in OpenCode)`
+                            ? ` · ${group.sourceStatus.skipped} ${tr("routing.droppedNotOpenCode")}`
                             : ""}{" "}
-                          · refreshed {new Date(group.sourceStatus.at).toLocaleTimeString()}
+                          · {tr("routing.refreshed")} {new Date(group.sourceStatus.at).toLocaleTimeString(locale)}
                         </>
                       )}
                     </span>
@@ -530,7 +531,7 @@ export default function RoutingGroupEditor({
                       disabled={busy}
                       onClick={refreshNow}
                     >
-                      <IconRefresh size={15} /> Refresh now
+                      <IconRefresh size={15} /> {tr("routing.refreshNow")}
                     </button>
                   )}
                 </div>
@@ -541,14 +542,14 @@ export default function RoutingGroupEditor({
           {dynamic ? (
             <section className="routing-card">
               <header className="routing-card-head">
-                <h3>Current snapshot</h3>
-                <p>{models.length} model{models.length === 1 ? "" : "s"} from last refresh</p>
+                <h3>{tr("routing.currentSnapshot")}</h3>
+                <p>{models.length} {models.length === 1 ? tr("routing.modelSingular") : tr("routing.models")} {tr("routing.fromLastRefresh")}</p>
               </header>
               <div className="routing-card-body">
                 <p className="routing-empty">
                   {models.length
-                    ? "Models pulled from the catalog. Save to re-sync, or turn off Dynamic catalog to edit the list by hand."
-                    : "No snapshot yet. Save to pull the list from the catalog."}
+                    ? tr("routing.snapshotReady")
+                    : tr("routing.noSnapshot")}
                 </p>
                 {catalog.length > 0 && (
                   <small
@@ -556,16 +557,16 @@ export default function RoutingGroupEditor({
                       dynamicPreview.count === 0 ? "field-warn" : "routing-dynamic-status"
                     }
                   >
-                    Current filters match {dynamicPreview.count} of {catalog.length} live models
+                    {tr("routing.filtersMatch")} {dynamicPreview.count} {tr("routing.of")} {catalog.length} {tr("routing.liveModels")}
                     {dynamicPreview.unknown > 0
-                      ? ` · ${dynamicPreview.unknown} not in OpenCode's registry will be dropped`
+                      ? ` · ${dynamicPreview.unknown} ${tr("routing.unknownWillDrop")}`
                       : ""}
                     .
                   </small>
                 )}
                 {models.length > 0 && (
                   <details className="routing-snapshot">
-                    <summary>Preview {models.length} models</summary>
+                    <summary>{tr("routing.previewModels")} {models.length}</summary>
                     <div className="routing-snapshot-list">
                       {models.map((ref) => (
                         <code key={ref}>{ref}</code>
@@ -579,19 +580,17 @@ export default function RoutingGroupEditor({
             <>
               <section className="routing-card">
                 <header className="routing-card-head">
-                  <h3>Models</h3>
-                  <p>Order is failover order — the first entry is active.</p>
+                  <h3>{tr("chat.models")}</h3>
+                  <p>{tr("routing.orderFailover")}</p>
                 </header>
                 <div className="routing-card-body">
                   {deadRefs.size > 0 && (
                     <small className="field-warn">
-                      {deadRefs.size} saved {deadRefs.size === 1 ? "model is" : "models are"} not in
-                      OpenCode&rsquo;s registry: turns on {deadRefs.size === 1 ? "it" : "them"} fail
-                      with <code>Model not found</code>. Remove or replace before the next failure.
+                      {deadRefs.size} {deadRefs.size === 1 ? tr("routing.savedModel") : tr("routing.savedModels")} {tr("routing.notOpenCodeRegistry")} <code>Model not found</code>. {tr("routing.removeOrReplace")}
                     </small>
                   )}
                   {models.length === 0 ? (
-                    <p className="routing-empty">No models yet. Add one from the catalog below.</p>
+                    <p className="routing-empty">{tr("routing.noModelsAddCatalog")}</p>
                   ) : (
                     <div className="routing-model-list">
                       {models.map((ref, index) => {
@@ -603,13 +602,13 @@ export default function RoutingGroupEditor({
                             <div className="routing-model-main">
                               <TooltipProvider><Tooltip><TooltipTrigger render={<code tabIndex={0} className="routing-model-ref" />}>{ref}</TooltipTrigger><TooltipContent>{ref}</TooltipContent></Tooltip></TooltipProvider>
                               <small>
-                                {deadRefs.has(ref) ? "not in OpenCode · " : ""}
-                                {vision ? "vision · " : ""}
+                                {deadRefs.has(ref) ? `${tr("model.notInOpenCode")} · ` : ""}
+                                {vision ? `${tr("model.vision")} · ` : ""}
                                 {spent > 0
-                                  ? `${spent.toLocaleString()} tokens today`
-                                  : "not used today"}
+                                  ? `${spent.toLocaleString(locale)} ${tr("routing.tokensToday")}`
+                                  : tr("routing.notUsedToday")}
                                 {budgets[ref]
-                                  ? ` · budget ${Number(budgets[ref]).toLocaleString()}`
+                                  ? ` · ${tr("routing.budgetLabel")} ${Number(budgets[ref]).toLocaleString(locale)}`
                                   : ""}
                               </small>
                             </div>
@@ -619,16 +618,16 @@ export default function RoutingGroupEditor({
                               min={1}
                               step={1}
                               value={budgets[ref] ?? ""}
-                              placeholder="budget"
-                              title="Daily token budget (optional)"
-                              aria-label={`Daily token budget for ${ref}`}
+                              placeholder={tr("routing.budgetLabel")}
+                              title={tr("routing.dailyBudgetOptional")}
+                              aria-label={`${tr("routing.dailyBudgetFor")} ${ref}`}
                               onChange={(event) => setBudget(ref, event.target.value)}
                             />
                             <button
                               type="button"
                               className="icon-btn"
-                              title="Move up"
-                              aria-label={`Move ${ref} up`}
+                              title={tr("routing.moveUp")}
+                              aria-label={`${tr("routing.moveModelUp")} ${ref}`}
                               disabled={busy || index === 0}
                               onClick={() => move(index, -1)}
                             >
@@ -637,8 +636,8 @@ export default function RoutingGroupEditor({
                             <button
                               type="button"
                               className="icon-btn"
-                              title="Move down"
-                              aria-label={`Move ${ref} down`}
+                              title={tr("routing.moveDown")}
+                              aria-label={`${tr("routing.moveModelDown")} ${ref}`}
                               disabled={busy || index === models.length - 1}
                               onClick={() => move(index, 1)}
                             >
@@ -647,8 +646,8 @@ export default function RoutingGroupEditor({
                             <button
                               type="button"
                               className="icon-btn"
-                              title="Remove"
-                              aria-label={`Remove ${ref}`}
+                              title={tr("chat.remove")}
+                              aria-label={`${tr("routing.removeModel")} ${ref}`}
                               disabled={busy}
                               onClick={() => remove(ref)}
                             >
@@ -664,7 +663,7 @@ export default function RoutingGroupEditor({
 
               <section className="routing-card routing-add">
                 <header className="routing-card-head">
-                  <h3>Add a model</h3>
+                  <h3>{tr("routing.addModel")}</h3>
                   <p>{sourceLabel}</p>
                 </header>
                 <div className="routing-card-body">
@@ -678,7 +677,7 @@ export default function RoutingGroupEditor({
                         setFilter("");
                       }}
                       placeholder="Search the live catalog, or type provider/model"
-                      ariaLabel="Add model to the group"
+                      ariaLabel={tr("routing.addModelToGroup")}
                     />
                     <button
                       type="button"
@@ -689,10 +688,10 @@ export default function RoutingGroupEditor({
                         setFilter("");
                       }}
                     >
-                      <IconPlus size={15} /> Add
+                      <IconPlus size={15} /> {tr("routing.add")}
                     </button>
                   </div>
-                  {catalogError && <small className="field-warn">Catalog: {catalogError}</small>}
+                  {catalogError && <small className="field-warn">{tr("routing.catalogError")}: {catalogError}</small>}
                 </div>
               </section>
             </>
@@ -705,16 +704,16 @@ export default function RoutingGroupEditor({
             {group && (
               <>
                 <button type="button" className="btn-danger" disabled={busy} onClick={removeGroup}>
-                  Delete
+                  {tr("delete.delete")}
                 </button>
                 <button type="button" className="btn-ghost" disabled={busy} onClick={resetLedger}>
-                  <IconRefresh size={15} /> Reset ledger
+                  <IconRefresh size={15} /> {tr("routing.resetLedger")}
                 </button>
               </>
             )}
             <div className="spacer" />
             <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>
-              Cancel
+              {tr("delete.cancel")}
             </button>
             <button
               type="button"
@@ -722,7 +721,7 @@ export default function RoutingGroupEditor({
               disabled={busy || !name.trim() || (dynamic ? !srcProvider.trim() : !models.length)}
               onClick={save}
             >
-              {group ? "Save group" : "Create group"}
+              {group ? tr("routing.saveGroup") : tr("routing.createGroup")}
             </button>
           </div>
         </div>

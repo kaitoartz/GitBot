@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from "fs";
 import { basename, join } from "path";
 import { homedir } from "os";
 
@@ -213,15 +213,25 @@ function localFields(bot: Partial<LocalBotFields>): Partial<LocalBotFields> {
 }
 
 function readModelsLocal(): ModelsLocal {
+  // Same mtime-cached read as bots.json (GIT-245): listBots() merges both
+  // files, so parsing this one on every call doubled the hot-path cost.
+  let parsed: any;
   try {
-    const parsed = JSON.parse(readFileSync(MODELS_FILE, "utf-8"));
-    return {
-      defaultModel: typeof parsed.defaultModel === "string" ? parsed.defaultModel : undefined,
-      bots: parsed.bots && typeof parsed.bots === "object" ? parsed.bots : {},
-    };
+    const stat = statSync(MODELS_FILE);
+    const hit = collectionCache.get(MODELS_FILE);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) {
+      parsed = hit.items[0];
+    } else {
+      parsed = JSON.parse(readFileSync(MODELS_FILE, "utf-8"));
+      collectionCache.set(MODELS_FILE, { mtimeMs: stat.mtimeMs, size: stat.size, items: [parsed] });
+    }
   } catch {
     return { bots: {} };
   }
+  return {
+    defaultModel: typeof parsed?.defaultModel === "string" ? parsed.defaultModel : undefined,
+    bots: parsed?.bots && typeof parsed.bots === "object" ? parsed.bots : {},
+  };
 }
 
 /**
@@ -243,6 +253,12 @@ function writeModelsLocal(local: ModelsLocal): void {
   const tmp = `${MODELS_FILE}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(local, null, 2), "utf-8");
   renameSync(tmp, MODELS_FILE);
+  try {
+    const stat = statSync(MODELS_FILE);
+    collectionCache.set(MODELS_FILE, { mtimeMs: stat.mtimeMs, size: stat.size, items: [local] });
+  } catch {
+    collectionCache.delete(MODELS_FILE);
+  }
 }
 
 /** bots.json on disk keeps only portable fields; local ones are stripped before writing. */
@@ -306,14 +322,31 @@ function ensureDataGitignore(): void {
     console.error(`[bot-store] could not write ${GITIGNORE_FILE}: ${err.message}`);
   }
 }
+// GIT-245: per-file parse cache keyed by mtime+size. A GET /bots used to read
+// and JSON.parse bots.json + models.local.json on every call; on the VM that is
+// the hottest path. A file changed by another writer (or this one) moves its
+// mtime/size and reloads. The returned array is shared: callers must not mutate
+// it in place (they map/sort/filter into new arrays today).
+const collectionCache = new Map<string, { mtimeMs: number; size: number; items: any[] }>();
+
 ensureDataGitignore();
 migrateLegacyLocal();
 
 export function readCollection<T>(file: string): T[] {
-  if (!existsSync(file)) return [];
+  let stat: { mtimeMs: number; size: number };
+  try {
+    stat = statSync(file);
+  } catch {
+    collectionCache.delete(file);
+    return [];
+  }
+  const hit = collectionCache.get(file);
+  if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.items as T[];
   try {
     const parsed = JSON.parse(readFileSync(file, "utf-8"));
-    return Array.isArray(parsed) ? parsed : [];
+    const items = Array.isArray(parsed) ? parsed : [];
+    collectionCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, items });
+    return items as T[];
   } catch (err: any) {
     console.error(`[bot-store] could not read ${file}: ${err.message}`);
     return [];
@@ -325,6 +358,13 @@ export function writeCollection<T>(file: string, items: T[]): void {
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(items, null, 2), "utf-8");
   renameSync(tmp, file);
+  // Keep the cache in sync without waiting for the next stat round-trip.
+  try {
+    const stat = statSync(file);
+    collectionCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, items: items as any[] });
+  } catch {
+    collectionCache.delete(file);
+  }
 }
 
 const now = () => new Date().toISOString();

@@ -26,6 +26,7 @@ import {
 } from "../lib/api";
 import type { Bot, ThreadFull } from "../lib/gitbot";
 import { defaultMascotFor, type AvatarPref } from "../lib/avatar-prefs";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -67,6 +68,8 @@ export default function ThreadPanel({
   onSetupNeeded: (message: string) => void;
   onError: (message: string) => void;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const avatar = botAvatar ?? {
     mascot: defaultMascotFor(bot.id),
     color: botTile(bot.id),
@@ -154,15 +157,17 @@ export default function ThreadPanel({
   }
 
   return (
-    <div ref={paneRef} className="thread-pane" aria-label="Create thread">
+    <div ref={paneRef} className="thread-pane" aria-label={tr("thread.create")}>
       <PanelBack onClick={onClose} />
       <div className="thread-pane-inner">
         <header className="thread-pane-head">
           <BotFace mascot={avatar.mascot} color={avatar.color} size={64} ambient={false} still />
           <div className="thread-pane-head-copy">
-            <p className="thread-pane-kicker">Create thread</p>
+            <p className="thread-pane-kicker">{tr("thread.create")}</p>
             <h2>
-              What should <BotName color={avatar.color}>{bot.name}</BotName> work on?
+              {locale === "es"
+                ? <>¿En qué debe trabajar <BotName color={avatar.color}>{bot.name}</BotName>?</>
+                : <>What should <BotName color={avatar.color}>{bot.name}</BotName> work on?</>}
             </h2>
           </div>
         </header>
@@ -171,13 +176,13 @@ export default function ThreadPanel({
           <div className="thread-step-head">
             <span className="thread-step-number" aria-hidden="true">1</span>
             <div>
-              <h3 id="thread-workspace-title">Choose workspace</h3>
-              <p>Select a folder on this computer for the thread to work in.</p>
+              <h3 id="thread-workspace-title">{tr("thread.chooseWorkspace")}</h3>
+              <p>{tr("thread.workspaceDesc")}</p>
             </div>
           </div>
           <p className="thread-local-note">
             <IconDeviceDesktop size={17} stroke={1.7} aria-hidden="true" />
-            <span>These are files and folders on your computer. Gamagitos uses the selected folder as this thread&apos;s working context.</span>
+            <span>{tr("thread.localNote")}</span>
           </p>
           <div className="thread-folder-picker">
             <Button
@@ -190,11 +195,11 @@ export default function ThreadPanel({
             >
               <span className="pathbar-icon" aria-hidden="true"><IconFolderOpen size={18} stroke={1.7} /></span>
               <span className="pathbar-copy">
-                <span className="pathbar-label">Selected folder</span>
+                <span className="pathbar-label">{tr("thread.selectedFolder")}</span>
                 <span className="pathbar-value">{current ? current.path : "…"}</span>
               </span>
               {current && !loading && <IconCheck className="pathbar-check" size={17} stroke={2} aria-hidden="true" />}
-              <span className="pathbar-action">{folderBrowserOpen ? "Hide folders" : "Change folder"}</span>
+              <span className="pathbar-action">{tr(folderBrowserOpen ? "thread.hideFolders" : "thread.changeFolder")}</span>
               {folderBrowserOpen
                 ? <IconChevronUp className="pathbar-chevron" size={17} stroke={1.7} aria-hidden="true" />
                 : <IconChevronDown className="pathbar-chevron" size={17} stroke={1.7} aria-hidden="true" />}
@@ -202,16 +207,16 @@ export default function ThreadPanel({
             {folderBrowserOpen && (
               <div className="folder-browser-body">
                 {current && (
-                  <div className="jump-row" aria-label="Jump to">
-                    <JumpChip icon={<IconBriefcase size={18} stroke={1.7} />} label="Workspace" hint="Current project" path={current.workspace} active={current.path === current.workspace} disabled={loading} onJump={load} />
-                    <JumpChip icon={<IconHome size={18} stroke={1.7} />} label="Home" hint="Your personal files" path={current.home} active={current.path === current.home} disabled={loading} onJump={load} />
-                    <JumpChip icon={<IconDeviceDesktop size={18} stroke={1.7} />} label="Computer" hint="Top level (/)" path="/" active={current.path === "/"} disabled={loading} onJump={load} />
+                  <div className="jump-row" aria-label={tr("thread.jumpTo")}>
+                    <JumpChip icon={<IconBriefcase size={18} stroke={1.7} />} label={tr("thread.workspace")} hint={tr("thread.currentProject")} path={current.workspace} active={current.path === current.workspace} disabled={loading} onJump={load} />
+                    <JumpChip icon={<IconHome size={18} stroke={1.7} />} label={tr("thread.home")} hint={tr("thread.personalFiles")} path={current.home} active={current.path === current.home} disabled={loading} onJump={load} />
+                    <JumpChip icon={<IconDeviceDesktop size={18} stroke={1.7} />} label={tr("thread.computer")} hint={tr("thread.topLevel")} path="/" active={current.path === "/"} disabled={loading} onJump={load} />
                   </div>
                 )}
                 <div className={loading ? "pick-list is-loading" : "pick-list"} aria-busy={loading}>
                   <div className="pick-list-head">
-                    <span>Folders</span>
-                    {loading && <span className="pick-loading" role="status">Opening…</span>}
+                    <span>{tr("thread.folders")}</span>
+                    {loading && <span className="pick-loading" role="status">{tr("thread.opening")}</span>}
                   </div>
                   {error && <p className="chat-error">{error}</p>}
                   {!error && current && current.parent && (
@@ -239,7 +244,7 @@ export default function ThreadPanel({
                     </Button>
                   ))}
                   {!error && current && !current.dirs.length && (
-                    <p className="pick-empty">No subfolders here.</p>
+                    <p className="pick-empty">{tr("thread.noSubfolders")}</p>
                   )}
                 </div>
               </div>
@@ -251,8 +256,8 @@ export default function ThreadPanel({
           <div className="thread-step-head">
             <span className="thread-step-number" aria-hidden="true">2</span>
             <div>
-              <h3 id="thread-agent-title">Choose AI</h3>
-              <p>You can use a different agent for each thread.</p>
+              <h3 id="thread-agent-title">{tr("thread.chooseAi")}</h3>
+              <p>{tr("thread.chooseAiDesc")}</p>
             </div>
           </div>
           <div className="thread-agent-options" role="radiogroup" aria-labelledby="thread-agent-title">
@@ -275,27 +280,27 @@ export default function ThreadPanel({
                   }}
                 />
                 <span className="thread-agent-radio" aria-hidden="true" />
-                <span>{option.label}{missing ? " · Not installed" : ""}</span>
+                <span>{option.label}{missing ? ` · ${tr("thread.notInstalled")}` : ""}</span>
               </label>
               );
             })}
           </div>
-          {installed?.length === 0 && <p className="field-warn">Install Claude Code, Codex, or OpenCode to create a thread.</p>}
+          {installed?.length === 0 && <p className="field-warn">{tr("thread.installAgents")}</p>}
         </section>
 
         <footer className="pick-acts">
           <Button
             type="button"
             className="btn-ghost"
-            title="Run where the CLI was started (or the bot's directory)"
+            title={tr("thread.defaultTitle")}
             disabled={creating || installed === null || agentMissing}
             onClick={() => pick(null)}
           >
-            Use default
+            {tr("thread.useDefault")}
           </Button>
           <div className="spacer" />
           <Button type="button" className="btn-secondary" disabled={creating} onClick={onClose}>
-            Cancel
+            {tr("thread.cancel")}
           </Button>
           <Button
             type="button"
@@ -303,7 +308,7 @@ export default function ThreadPanel({
             disabled={!current || loading || creating || installed === null || agentMissing}
             onClick={() => current && pick(current.path)}
           >
-            {creating ? "Creating…" : "Create thread"}
+            {creating ? tr("thread.creating") : tr("thread.create")}
           </Button>
         </footer>
       </div>

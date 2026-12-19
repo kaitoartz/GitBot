@@ -6,12 +6,14 @@ import { SunIcon } from "@animateicons/react/lucide/sun-icon";
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { t, useLocale } from "../lib/locale";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Theme = "light" | "dark";
 
 // Top-bar theme switch. layout.tsx restores the saved theme before paint.
 export default function ThemeButton() {
+  const locale = useLocale();
   const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function ThemeButton() {
     setTheme(next);
   }
 
-  const label = `Switch to ${theme === "dark" ? "light" : "dark"} mode`;
+  const label = t(locale, theme === "dark" ? "theme.switchToLight" : "theme.switchToDark");
 
   return (
     <TooltipProvider>

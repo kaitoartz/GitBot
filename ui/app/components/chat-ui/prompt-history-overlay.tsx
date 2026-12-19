@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { IconX } from "@tabler/icons-react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 
 
@@ -21,6 +22,7 @@ export default function PromptHistoryOverlay({
   onJump: (id: string) => void;
   onClose: () => void;
 }) {
+  const locale = useLocale();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -47,14 +49,14 @@ export default function PromptHistoryOverlay({
       className="gb-history-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Prompt history"
+      aria-label={t(locale, "chat.promptHistory")}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
       <div className="gb-history-head select-none">
         <span className="gb-history-title">
-          Your prompts
+          {t(locale, "chat.yourPrompts")}
           <span className="gb-history-count">{prompts.length}</span>
         </span>
         <Button
@@ -62,14 +64,14 @@ export default function PromptHistoryOverlay({
           type="button"
           className="gb-history-close"
           onClick={onClose}
-          aria-label="Close prompt history"
+          aria-label={t(locale, "chat.closePromptHistory")}
         >
           <IconX size={16} stroke={2} aria-hidden="true" />
         </Button>
       </div>
       <div className="gb-history-list">
         {prompts.length === 0 ? (
-          <p className="gb-history-empty">No prompts in this thread yet.</p>
+          <p className="gb-history-empty">{t(locale, "chat.noPrompts")}</p>
         ) : (
           prompts.map((prompt) => (
             <Button

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { userInitials } from "../lib/user-prefs";
 import MarketplaceVerifiedBadge from "./marketplace-verified-badge";
+import { t, useLocale } from "../lib/locale";
 
 export default function MarketplaceAuthor({ name, photo, verified, caption }: {
   name: string;
@@ -10,12 +11,13 @@ export default function MarketplaceAuthor({ name, photo, verified, caption }: {
   verified?: boolean;
   caption?: string;
 }) {
+  const locale = useLocale();
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   return (
     <span className={`marketplace-author${photo?.startsWith("/favicon-") ? " marketplace-author-brand" : ""}`}>
       <span className="marketplace-author-avatar" aria-hidden="true">
         {photo && failedPhoto !== photo
-          ? <img src={photo} alt="" width={80} height={80} onError={() => setFailedPhoto(photo)} />
+          ? <img src={photo} alt="" width={80} height={80} loading="lazy" onError={() => setFailedPhoto(photo)} />
           : userInitials(name)}
       </span>
       <span className="marketplace-author-copy">

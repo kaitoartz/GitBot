@@ -1,5 +1,6 @@
 "use client";
 
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -10,19 +11,20 @@ export interface StoppedRunProps {
 }
 
 export function StoppedRun({ secs, onRetry, onDiscard }: StoppedRunProps) {
+  const locale = useLocale();
   return (
     <div data-slot="stopped-run">
       <Badge variant="secondary" data-slot="stopped-badge">
-        {secs != null ? `Detenido · ${secs}s` : "Detenido"}
+        {secs != null ? `${t(locale, "chat.stopped")} · ${secs}s` : t(locale, "chat.stopped")}
       </Badge>
       {onRetry && (
         <Button type="button" data-slot="stopped-retry" onClick={onRetry}>
-          Reintentar
+          {t(locale, "chat.tryAgain")}
         </Button>
       )}
       {onDiscard && (
         <Button type="button" data-slot="stopped-discard" onClick={onDiscard}>
-          Descartar
+          {t(locale, "chat.discard")}
         </Button>
       )}
     </div>

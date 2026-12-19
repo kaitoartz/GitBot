@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { t, useLocale } from "../lib/locale";
 
 /* ─────────────────────────────────────────────────────────
  * Thinking loader — pixel-grid wavefront + shimmering label
@@ -83,13 +84,14 @@ export default function LoadingState({
   /** Epoch ms of when the activity began (turn start), if known. */
   since?: number | null;
 }) {
+  const locale = useLocale();
   const elapsed = useElapsed(since);
   const { delays, dur, round } = PATTERNS[variant] ?? PATTERNS.Drive;
   return (
     <div role="status" className="thinking">
       <LoaderGrid delays={delays} dur={dur} round={round} />
-      <span className="thinking-label">{label ?? "Working"}</span>
-      <span className="thinking-elapsed" aria-label={`Elapsed ${elapsed}`}>{elapsed}</span>
+      <span className="thinking-label">{label ?? t(locale, "loading.working")}</span>
+      <span className="thinking-elapsed" aria-label={`${t(locale, "loading.elapsed")} ${elapsed}`}>{elapsed}</span>
     </div>
   );
 }

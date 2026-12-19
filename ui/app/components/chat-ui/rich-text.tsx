@@ -9,6 +9,7 @@ import { ChatSource, ChatSources } from "./chat-source";
 import { parseMarketplaceListing, type MarketplaceListing } from "../../lib/marketplace-publish";
 import { getCodeLanguage, tokenizeJson, copyTextSafe } from "../../lib/markdown-plugins";
 import React from "react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 
 function MarketplaceListingCard({ listing, color }: { listing: MarketplaceListing; color?: string }) {
@@ -58,6 +59,7 @@ function MarketplaceListingCard({ listing, color }: { listing: MarketplaceListin
 }
 
 function CodeBlock({ code, language }: { code: string; language: string }) {
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const [showLines, setShowLines] = useState(() => {
     try { return localStorage.getItem("gitbot:code-line-numbers") !== "false"; } catch { return true; }
@@ -69,8 +71,8 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
     <pre data-slot="code-block" data-lines={showLines ? "true" : "false"}>
       <div data-slot="code-header">
         <span data-slot="code-lang">{language}</span>
-        <Button type="button" data-slot="code-copy" data-copied={copied ? "true" : "false"} onClick={() => { void copyTextSafe(code).then((ok) => { if (!ok) return; setCopied(true); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 1500); }); }}>{copied ? "Copied!" : "Copy"}</Button>
-        <Button type="button" data-slot="code-lines" aria-pressed={showLines} onClick={() => setShowLines((v) => { const next = !v; try { localStorage.setItem("gitbot:code-line-numbers", String(next)); } catch { void 0; } return next; })}>Lines</Button>
+        <Button type="button" data-slot="code-copy" data-copied={copied ? "true" : "false"} onClick={() => { void copyTextSafe(code).then((ok) => { if (!ok) return; setCopied(true); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 1500); }); }}>{copied ? t(locale, "chat.copied") : t(locale, "chat.copy")}</Button>
+        <Button type="button" data-slot="code-lines" aria-pressed={showLines} onClick={() => setShowLines((v) => { const next = !v; try { localStorage.setItem("gitbot:code-line-numbers", String(next)); } catch { void 0; } return next; })}>{t(locale, "chat.lines")}</Button>
       </div>
       <code>
         {lines.map((line, i) => (
@@ -100,6 +102,7 @@ function JsonDetails({ code }: { code: string }) {
 // re-render (typewriter tick, scroll, composer keystroke) would otherwise parse
 // every bubble again. Memoize by text so only the live bubble re-parses.
 const RichText = memo(function RichText({ text, botColor }: { text: string; botColor?: string }) {
+  const locale = useLocale();
   const urls: string[] = [];
   return (
     <div className="md">
@@ -139,7 +142,7 @@ const RichText = memo(function RichText({ text, botColor }: { text: string; botC
       </Markdown>
       {urls.length >= 2 && (
         <ChatSources>
-          <ChatSources.Trigger>Sources</ChatSources.Trigger>
+          <ChatSources.Trigger>{t(locale, "chat.sources")}</ChatSources.Trigger>
           <ChatSources.Content>
             <ChatSources.List>
               {urls.slice(0, 5).map((url) => (

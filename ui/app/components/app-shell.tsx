@@ -13,24 +13,20 @@ import { CodeIcon } from "@animateicons/react/lucide/code-icon";
 import { SearchIcon } from "@animateicons/react/lucide/search-icon";
 import { TrashIcon } from "@animateicons/react/lucide/trash-icon";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import Link from "./page-link";
 import { useUserProfile } from "./app-providers";
 
-import Chat from "./chat";
 import NewBotButton from "./new-bot-button";
-import BotForm from "./bot-form";
 import BotProfile from "./bot-profile";
-import UserProfile from "./user-profile";
 import ProfilePanelOverlay from "./profile-panel-overlay";
-import LearnMorePanel, { type LearnMoreKind } from "./learn-more-panel";
+import type { LearnMoreKind } from "./learn-more-panel";
 import ThreadPanel from "./thread-panel";
-import OnboardingFlow from "./onboarding-flow";
 import ThemeButton from "./theme-button";
-import { CreateBotWithAgentModal, ImportModal, ShareModal } from "./share-modals";
-import { ConfirmDeleteThreadModal } from "./confirm-delete-modal";
 import { moveMenuFocus } from "./share-dropdown";
+
 import { useToast } from "./toast";
 import BotFace from "./bot-face";
 import { chatMascotActivity } from "../lib/chat-mascot-activity";
@@ -38,7 +34,7 @@ import BotName from "./bot-name";
 import { botTile } from "./bot-avatar";
 import TopBar from "./top-bar";
 import CloudEntry, { useCloudWorkspace } from "./cloud-entry";
-import SettingsModal, { applyAppearancePrefs, loadAppearancePrefs } from "./settings-modal";
+import { applyAppearancePrefs, loadAppearancePrefs } from "../lib/appearance-prefs";
 import { t, useLocale, type MessageKey } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +60,29 @@ import { useScrollEdge } from "../lib/use-scroll-edge";
 import "../v2-theme.css";
 import "../onboarding/onboarding.css";
 
+const Chat = dynamic(() => import("./chat"), { ssr: false });
+const BotForm = dynamic(() => import("./bot-form"), { ssr: false });
+const UserProfile = dynamic(() => import("./user-profile"), { ssr: false });
+const LearnMorePanel = dynamic(() => import("./learn-more-panel"), { ssr: false });
+const OnboardingFlow = dynamic(() => import("./onboarding-flow"), { ssr: false });
+const SettingsModal = dynamic(() => import("./settings-modal"), { ssr: false });
+const CreateBotWithAgentModal = dynamic(
+  () => import("./share-modals").then((mod) => mod.CreateBotWithAgentModal),
+  { ssr: false },
+);
+const ImportModal = dynamic(
+  () => import("./share-modals").then((mod) => mod.ImportModal),
+  { ssr: false },
+);
+const ShareModal = dynamic(
+  () => import("./share-modals").then((mod) => mod.ShareModal),
+  { ssr: false },
+);
+const ConfirmDeleteThreadModal = dynamic(
+  () => import("./confirm-delete-modal").then((mod) => mod.ConfirmDeleteThreadModal),
+  { ssr: false },
+);
+
 const DEFAULT_WIDTH = 260;
 const COLLAPSED_WIDTH = 96;
 // Three 32px header buttons + "Your bots" + side padding: anything less
@@ -77,7 +96,12 @@ const SIDE_WIDTH_KEY = "gitbot-v2-side-width";
 const THREADS_WIDTH_KEY = "gitbot-v2-threads-width";
 // Smart session grouping (GIT-UI-10): group order and the localStorage
 // key holding which groups are collapsed.
-const SESSION_GROUP_LABELS = ["Hoy", "Ayer", "Últimos 7 días", "Anteriores"];
+const SESSION_GROUP_KEYS = [
+  "session.today",
+  "session.yesterday",
+  "session.last7",
+  "session.older",
+] as const satisfies readonly MessageKey[];
 const SESSION_GROUP_COLLAPSED_KEY = "gitbot:thread-group-collapsed";
 
 function loadCollapsedGroups(): Record<string, boolean> {
@@ -90,19 +114,19 @@ function loadCollapsedGroups(): Record<string, boolean> {
   return {};
 }
 
-/** Date bucket for a thread's updatedAt: Hoy, Ayer, Últimos 7 días, Anteriores. */
-function sessionGroupLabel(updatedAt: string): string {
+/** Date bucket for a thread's updatedAt: today, yesterday, last 7 days, older. */
+function sessionGroupKey(updatedAt: string): MessageKey {
   const date = new Date(updatedAt);
-  if (Number.isNaN(date.getTime())) return "Anteriores";
+  if (Number.isNaN(date.getTime())) return "session.older";
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
   const startOfSevenDays = startOfToday - 7 * 24 * 60 * 60 * 1000;
   const t = date.getTime();
-  if (t >= startOfToday) return "Hoy";
-  if (t >= startOfYesterday) return "Ayer";
-  if (t >= startOfSevenDays) return "Últimos 7 días";
-  return "Anteriores";
+  if (t >= startOfToday) return "session.today";
+  if (t >= startOfYesterday) return "session.yesterday";
+  if (t >= startOfSevenDays) return "session.last7";
+  return "session.older";
 }
 
 function storeWidth(key: string, value: number) {
@@ -264,21 +288,21 @@ function V2Workspace() {
 
   function createBotMenu() {
     return createMenuOpen && <>
-      <div ref={createMenuRef} className="chat-options-menu bot-create-menu" role="menu" aria-label="Add bot" onKeyDown={moveMenuFocus}>
+      <div ref={createMenuRef} className="chat-options-menu bot-create-menu" role="menu" aria-label={tr("shell.addBot")} onKeyDown={moveMenuFocus}>
         <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); openBotEditor("new"); }}>
           <AnimatedActionIcon icon={PencilIcon} size={15} aria-hidden="true" />
-          <span className="chat-menu-label">Create manually</span>
+          <span className="chat-menu-label">{tr("shell.createManually")}</span>
         </Button>
         <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "create-agent" }); }}>
           <AnimatedActionIcon icon={CodeIcon} size={15} aria-hidden="true" />
-          <span className="chat-menu-label">Create with an agent</span>
+          <span className="chat-menu-label">{tr("shell.createWithAgent")}</span>
         </Button>
         <Button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); dismissLearnMore(); setModal({ kind: "import" }); }}>
           <AnimatedActionIcon icon={DownloadIcon} size={15} aria-hidden="true" />
-          <span className="chat-menu-label">Import bot</span>
+          <span className="chat-menu-label">{tr("shell.importBot")}</span>
         </Button>
       </div>
-      <Button type="button" className="menu-scrim" onClick={() => setCreateMenuOpen(false)} aria-label="Close menu" tabIndex={-1} />
+      <Button type="button" className="menu-scrim" onClick={() => setCreateMenuOpen(false)} aria-label={tr("shell.closeMenu")} tabIndex={-1} />
     </>;
   }
 
@@ -318,7 +342,7 @@ function V2Workspace() {
         setBots(bots);
         setSelectedId((prev) => prev ?? bots[0]?.id ?? null);
       })
-      .catch((e) => setBotsError(e instanceof Error ? e.message : "Failed to load bots"))
+        .catch((e) => setBotsError(e instanceof Error ? e.message : tr("shell.loadingBots")))
       .finally(() => setBotsLoading(false));
   }, []);
 
@@ -400,27 +424,31 @@ function V2Workspace() {
   // Anything unrecognized is honestly just "Working".
   function shortActivity(a: string | null): string | null {
     if (!a) return null;
-    if (a === "Thinking…") return "Thinking";
-    if (a === "Retrying…") return "Retrying";
-    if (a === "Waiting for your approval…") return "Waiting";
+    if (a.startsWith("Thinking")) return tr("shell.thinking");
+    if (a.startsWith("Retrying")) return tr("shell.retrying");
+    if (a.startsWith("Waiting")) return tr("shell.waiting");
     const m = a.match(/^Running (.+?)…$/);
     if (m) {
-      return (
-        (
-          {
-            Read: "Reading",
-            Edit: "Editing",
-            Write: "Writing",
-            Bash: "Running",
-            Grep: "Searching",
-            Glob: "Finding",
-          } as Record<string, string>
-        )[m[1]] ?? "Working"
-      );
+      const toolKey = ({
+        Read: "shell.reading",
+        Edit: "shell.editing",
+        Write: "shell.writing",
+        Bash: "shell.running",
+        Grep: "shell.searching",
+        Glob: "shell.finding",
+      } as Record<string, MessageKey>)[m[1]];
+      return toolKey ? tr(toolKey) : tr("shell.working");
     }
-    return "Working";
+    return tr("shell.working");
   }
   const activeLabel = bot ? shortActivity(activityByBot[bot.id] ?? null) : null;
+  const reportActivity = useCallback((activity: string | null) => {
+    if (!bot?.id) return;
+    const botId = bot.id;
+    setActivityByBot((current) =>
+      current[botId] === activity ? current : { ...current, [botId]: activity },
+    );
+  }, [bot?.id]);
   /**
    * The rail label for one bot. The open chat speaks first (it is the live
    * stream, and knows which tool is running); every other bot gets the
@@ -445,19 +473,22 @@ function V2Workspace() {
     return base;
   }
   const setupRequired = !!bot && needsSetup(bot);
-  const setupThread = threads.find((t) => t.kind === "setup") ?? null;
-  const workThreads = threads.filter((t) => t.kind !== "setup");
+  const setupThread = useMemo(() => threads.find((t) => t.kind === "setup") ?? null, [threads]);
+  const workThreads = useMemo(() => threads.filter((t) => t.kind !== "setup"), [threads]);
 
   const searchText = query.trim().toLowerCase();
-  // The drag order overrides the server's alphabetical order; unknown ids
-  // (new bots, cleared storage) keep their server position at the end.
-  const botRank = new Map(botOrder.map((id, i) => [id, i]));
-  const orderedBots = [...bots].sort(
-    (a, b) => (botRank.get(a.id) ?? Infinity) - (botRank.get(b.id) ?? Infinity),
+  const orderedBots = useMemo(() => {
+    const botRank = new Map(botOrder.map((id, i) => [id, i]));
+    return [...bots].sort(
+      (a, b) => (botRank.get(a.id) ?? Infinity) - (botRank.get(b.id) ?? Infinity),
+    );
+  }, [bots, botOrder]);
+  const visibleBots = useMemo(
+    () => searchText
+      ? orderedBots.filter((b) => b.name.toLowerCase().includes(searchText))
+      : orderedBots,
+    [orderedBots, searchText],
   );
-  const visibleBots = searchText
-    ? orderedBots.filter((b) => b.name.toLowerCase().includes(searchText))
-    : orderedBots;
 
   /** Commit a drop: move `dragId` to where `overId` sits, first to last. */
   function reorderBot(dragId: string, overId: string) {
@@ -472,23 +503,24 @@ function V2Workspace() {
   }
 
   const threadSearchText = threadQuery.trim().toLowerCase();
-  const visibleThreads = threadSearchText
-    ? workThreads.filter((t) => t.title.toLowerCase().includes(threadSearchText))
-    : workThreads;
-  // Smart session grouping (GIT-UI-10): bucket the (search-filtered)
-  // threads by date. The search filters within the groups.
-  const threadGroups: SessionGroup[] = (() => {
-    const map = new Map<string, ThreadFull[]>();
+  const visibleThreads = useMemo(
+    () => threadSearchText
+      ? workThreads.filter((t) => t.title.toLowerCase().includes(threadSearchText))
+      : workThreads,
+    [workThreads, threadSearchText],
+  );
+  const threadGroups: SessionGroup[] = useMemo(() => {
+    const map = new Map<MessageKey, ThreadFull[]>();
     for (const t of visibleThreads) {
-      const label = sessionGroupLabel(t.updatedAt);
-      const list = map.get(label);
+      const key = sessionGroupKey(t.updatedAt);
+      const list = map.get(key);
       if (list) list.push(t);
-      else map.set(label, [t]);
+      else map.set(key, [t]);
     }
-    return SESSION_GROUP_LABELS.filter((label) => map.has(label)).map(
-      (label) => ({ label, threads: map.get(label)! }),
+    return SESSION_GROUP_KEYS.filter((key) => map.has(key)).map(
+      (key) => ({ label: tr(key), threads: map.get(key)! }),
     );
-  })();
+  }, [visibleThreads, locale]);
   const botsScrollEdge = useScrollEdge(
     botsScrollRef,
     `${collapsed}:${botsLoading}:${visibleBots.length}`,
@@ -538,7 +570,7 @@ function V2Workspace() {
       })
       .catch((e) => {
         if (threadsReqRef.current !== reqId) return;
-        setThreadsError(e instanceof Error ? e.message : "Failed to load threads");
+        setThreadsError(e instanceof Error ? e.message : tr("shell.loadingThreads"));
       })
       .finally(() => {
         if (threadsReqRef.current !== reqId) return;
@@ -898,7 +930,7 @@ function V2Workspace() {
         if (!updated || !needsSetup(current)) return;
         if (updated.setupStatus === "complete") {
           setPausedSetupIds((prev) => ({ ...prev, [updated.id]: false }));
-          toast(`${updated.name} is ready`);
+          toast(`${updated.name} ${tr("shell.ready")}`);
         } else if (updated.setupStatus === "failed") {
           setPausedSetupIds((prev) => ({ ...prev, [updated.id]: false }));
         }
@@ -921,7 +953,7 @@ function V2Workspace() {
         .then((status) => status.streaming)
         .catch(() => false);
       if (running) {
-        toast("Stop the running turn before deleting this thread");
+        toast(tr("shell.stopBeforeDelete"));
         return;
       }
     }
@@ -990,7 +1022,7 @@ function V2Workspace() {
         <TopBar
           actions={
             <>
-              <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label="Open marketplace">
+              <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label={tr("shell.openMarketplace")}>
                 <AnimatedActionIcon icon={ShoppingBagIcon} size={16} aria-hidden="true" />
                 <span>{tr("shell.marketplace")}</span>
               </Link>
@@ -1028,7 +1060,7 @@ function V2Workspace() {
       <TopBar
         actions={
           <>
-            <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label="Open marketplace">
+            <Link href="/marketplace" className="text-action topbar-marketplace-btn" aria-label={tr("shell.openMarketplace")}>
               <AnimatedActionIcon icon={ShoppingBagIcon} size={16} aria-hidden="true" />
               <span>{tr("shell.marketplace")}</span>
             </Link>
@@ -1053,11 +1085,13 @@ function V2Workspace() {
         }}
         onOpenSettings={() => setSettingsOpen(true)}
       />
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        cloudMode={Boolean(cloudContext)}
-      />
+      {settingsOpen && (
+        <SettingsModal
+          open
+          onClose={() => setSettingsOpen(false)}
+          cloudMode={Boolean(cloudContext)}
+        />
+      )}
       <div className="page-body">
         <aside
           ref={sideRef}
@@ -1066,8 +1100,8 @@ function V2Workspace() {
             width: collapsed ? COLLAPSED_WIDTH : (width ?? undefined),
             transition: dragging ? "none" : undefined,
           }}
-          aria-label="Bots"
-        >
+              aria-label={tr("shell.bots")}
+            >
           <div ref={botsHeaderRef} className={`side-head bots-panel-header${searchOpen ? " searching" : ""}${iconSet === "solo" ? " solo" : ""}${botsScrolled ? " is-scrolled" : ""}${createMenuOpen ? " menu-open" : ""}`}>
             {iconSet === "full" && (
               <h2 className="side-title">{tr("shell.bots")}</h2>
@@ -1079,8 +1113,8 @@ function V2Workspace() {
                 className="collapse-btn fade-in-slow"
                 onClick={toggleCollapse}
                 aria-expanded={!collapsed}
-                aria-label="Expand sidebar"
-                data-tip="Expand sidebar"
+                  aria-label={tr("shell.expandSidebar")}
+                  data-tip={tr("shell.expandSidebar")}
               >
                 <AnimatedActionIcon icon={ChevronsRightIcon} size={18} aria-hidden="true" />
               </Button>
@@ -1091,8 +1125,8 @@ function V2Workspace() {
                 className="collapse-btn fades"
                 onClick={toggleCollapse}
                 aria-expanded={!collapsed}
-                aria-label="Collapse sidebar"
-                data-tip="Collapse sidebar"
+                aria-label={tr("shell.collapseSidebar")}
+                data-tip={tr("shell.collapseSidebar")}
               >
                 <AnimatedActionIcon icon={ChevronsLeftIcon} size={18} aria-hidden="true" />
               </Button>
@@ -1104,8 +1138,8 @@ function V2Workspace() {
                   if (searchOpen) searchRef.current?.focus({ preventScroll: true });
                   else { setCreateMenuOpen(false); setSearchOpen(true); }
                 }}
-                aria-label="Search bots"
-                data-tip="Search bots"
+                aria-label={tr("shell.searchBots")}
+                data-tip={tr("shell.searchBots")}
                 aria-hidden={searchOpen || undefined}
                 tabIndex={searchOpen ? -1 : 0}
               >
@@ -1119,8 +1153,8 @@ function V2Workspace() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") closeSearch();
                   }}
-                  placeholder="Search bots"
-                  aria-label="Search bots"
+                  placeholder={tr("shell.searchBots")}
+                  aria-label={tr("shell.searchBots")}
                   tabIndex={searchOpen ? 0 : -1}
                 />
               </div>
@@ -1129,10 +1163,10 @@ function V2Workspace() {
                   ref={createBtnRef}
                   type="button"
                   className={`collapse-btn plus-btn${createMenuOpen ? " is-active" : ""}`}
-                  aria-label={searchOpen ? "Close search" : "Create bot"}
+                  aria-label={searchOpen ? tr("shell.closeMenu") : tr("shell.addBot")}
                   aria-expanded={searchOpen ? undefined : createMenuOpen}
                   aria-haspopup={searchOpen ? undefined : "menu"}
-                  data-tip={searchOpen ? "Close search" : "Create bot"}
+                  data-tip={searchOpen ? tr("shell.closeMenu") : tr("shell.addBot")}
                   onClick={() => (searchOpen ? closeSearch() : setCreateMenuOpen((open) => !open))}
                 >
                   <AnimatedActionIcon icon={PlusIcon} size={18} aria-hidden="true" />
@@ -1152,11 +1186,11 @@ function V2Workspace() {
                 <p className="threads-empty">
                   {botsError}{" "}
                   <Button type="button" className="link" onClick={loadBots}>
-                    Retry
+                    {tr("shell.retry")}
                   </Button>
                 </p>
               ) : botsLoading && bots.length === 0 ? (
-                <div className="bot-skel" aria-label="Loading bots">
+                <div className="bot-skel" aria-label={tr("shell.loadingBots")}>
                   {[0, 1, 2].map((i) => (
                     <div key={i} className="skel bot-skel-row" aria-hidden="true">
                       <i className="bot-skel-avatar" />
@@ -1241,20 +1275,18 @@ function V2Workspace() {
                               {label
                                 ? label
                                 : setupPending
-                                  ? pausedSetupIds[b.id]
-                                    ? "Setup pending"
-                                    : b.setupStatus === "failed"
-                                    ? "Setup paused"
-                                    : "Setup pending"
-                                  : "Idle"}
+                                  ? b.setupStatus === "failed"
+                                    ? tr("shell.setupPaused")
+                                    : tr("shell.setupPending")
+                                  : tr("shell.idle")}
                             </small>
                           </span>
                         </Button>
                         <Button
                           type="button"
                           className="bot-profile-btn"
-                          aria-label={`Open ${b.name} profile`}
-                          data-tip="Open profile"
+                          aria-label={`${tr("shell.openProfile")} ${b.name}`}
+                          data-tip={tr("shell.openProfile")}
                           onClick={() => {
                             openBotProfile(b.id);
                           }}
@@ -1264,9 +1296,9 @@ function V2Workspace() {
                       </div>
                     );
                   })}
-                  {bots.length === 0 && <p className="threads-empty">No bots yet — add one with +.</p>}
+                  {bots.length === 0 && <p className="threads-empty">{tr("shell.noBotsYet")}</p>}
                   {bots.length > 0 && visibleBots.length === 0 && (
-                    <p className="threads-empty">No bots match your search.</p>
+                    <p className="threads-empty">{tr("shell.noBotsMatch")}</p>
                   )}
                 </div>
               )}
@@ -1306,11 +1338,11 @@ function V2Workspace() {
                   {activeLabel ??
                     (setupRequired
                       ? bot && pausedSetupIds[bot.id]
-                        ? "Setup pending"
+                        ? tr("shell.setupPaused")
                         : bot?.setupStatus === "failed"
-                        ? "Setup paused"
-                        : "Setup pending"
-                      : "Idle")}
+                        ? tr("shell.setupPaused")
+                        : tr("shell.setupPending")
+                      : tr("shell.idle"))}
                 </small>
               </div>
               </div>
@@ -1347,10 +1379,10 @@ function V2Workspace() {
                 <Button
                   type="button"
                   className="collapse-btn plus-btn"
-                  aria-label={threadSearchOpen ? "Close search" : tr("shell.newThread")}
+                  aria-label={threadSearchOpen ? tr("shell.closeMenu") : tr("shell.newThread")}
                   data-tip={
                     threadSearchOpen
-                      ? "Close search"
+                      ? tr("shell.closeMenu")
                       : setupRequired
                         ? tr("shell.availableAfterSetup")
                         : tr("shell.newThread")
@@ -1368,7 +1400,7 @@ function V2Workspace() {
               >
                 <div ref={threadsScrollRef} className="threads-list">
                   {threadsLoading && workThreads.length === 0 ? (
-                    <div className="skel" aria-label="Loading threads">
+                    <div className="skel" aria-label={tr("shell.loadingThreads")}>
                       <i style={{ width: "92%", height: 34 }} />
                       <i style={{ width: "97%", height: 34 }} />
                       <i style={{ width: "88%", height: 34 }} />
@@ -1397,8 +1429,8 @@ function V2Workspace() {
                           <Button
                             type="button"
                             className="thread-kill"
-                            aria-label={`Delete thread ${t.title}`}
-                            title="Delete thread"
+                            aria-label={`${tr("shell.deleteThread")} ${t.title}`}
+                            title={tr("shell.deleteThread")}
                             onClick={() => removeThread(t)}
                           >
                             <AnimatedActionIcon icon={TrashIcon} size={14} aria-hidden="true" />
@@ -1406,20 +1438,20 @@ function V2Workspace() {
                         </div>
                       ))}
                       {!threadsError && workThreads.length === 0 && (
-                        setupRequired ? (
-                          <p className="threads-empty">Threads unlock when setup is complete.</p>
+                          setupRequired ? (
+                          <p className="threads-empty">{tr("shell.threadsUnlock")}</p>
                         ) : (
                           <p className="threads-empty">
-                            No threads yet. New threads with{" "}
+                            {locale === "es" ? "Aún no hay hilos. Los hilos nuevos con" : "No threads yet. New threads with"}{" "}
                             <BotName color={bot ? avatarFor(bot.id).color : undefined}>
-                              {bot?.name ?? "this bot"}
+                              {bot?.name ?? (locale === "es" ? "este bot" : "this bot")}
                             </BotName>{" "}
-                            will appear here.
+                            {locale === "es" ? "aparecerán aquí." : "will appear here."}
                           </p>
                         )
                       )}
                       {!threadsError && workThreads.length > 0 && visibleThreads.length === 0 && (
-                        <p className="threads-empty">No threads match your search.</p>
+                        <p className="threads-empty">{tr("shell.noThreadsMatch")}</p>
                       )}
                     </>
                   )}
@@ -1434,7 +1466,7 @@ function V2Workspace() {
               />
             </aside>
             <div className={threadPanel ? "chat-col panel-open" : "chat-col"}>
-              <Chat
+              {bot && <Chat
                 thread={activeThread}
                 botId={bot?.id}
                 botName={bot?.name ?? "bot"}
@@ -1444,9 +1476,7 @@ function V2Workspace() {
                 botAvatar={bot ? avatarFor(bot.id) : undefined}
                 autoSend={autoSend && autoSend.botId === bot?.id ? autoSend.prompt : null}
                 onAutoSent={() => setAutoSend(null)}
-                onActivityChange={(activity) => {
-                  if (bot?.id) setActivityByBot((current) => ({ ...current, [bot.id]: activity }));
-                }}
+                onActivityChange={reportActivity}
                 onTurnDone={refreshAfterTurn}
                 onShare={bot ? (view) => setModal({ kind: "share", bot, view }) : undefined}
                 onLearnMorePermissions={() => openLearnMore("permissions")}
@@ -1466,7 +1496,7 @@ function V2Workspace() {
                       }
                     : undefined
                 }
-              />
+              />}
               <div className="thread-overlay" aria-hidden={!threadPanel}>
                 {threadPanel && bot && !cloud.user.login && (
                   <ThreadPanel

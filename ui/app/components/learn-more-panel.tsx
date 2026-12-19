@@ -5,70 +5,65 @@ import { useEffect, useRef } from "react";
 import { ArrowRightIcon } from "@animateicons/react/lucide/arrow-right-icon";
 import AnimatedActionIcon from "./animated-action-icon";
 import { PanelBack } from "./panel-controls";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 export type LearnMoreKind = "marketplace" | "share" | "import" | "permissions";
 
-const sharingSections = [
-  {
-    title: "What the code includes",
-    text: "A share code contains the bot’s name, description, instructions, setup steps, model, permission mode, and tool settings. The person who imports it gets a separate copy; later changes to your bot do not update theirs.",
-  },
-  {
-    title: "What stays with you",
-    text: "Your conversations, local files, workspace path, and completed setup status are not included. The code does not create an ongoing connection to your bot or workspace.",
-  },
-  {
-    title: "Check it before sending",
-    text: "The code is encoded for easy copying, not encrypted. Anyone with it can read the bot’s settings and instructions. Remove passwords, tokens, or private details before you share it.",
-  },
-] as const;
+type Section = { title: MessageKey; text: MessageKey };
+const sharingSections: Section[] = [
+  { title: "learn.shareIncludesTitle", text: "learn.shareIncludesText" },
+  { title: "learn.staysTitle", text: "learn.staysText" },
+  { title: "learn.checkTitle", text: "learn.checkText" },
+];
 
 const content = {
   marketplace: {
-    title: "What happens when you share a bot",
-    lead: "A share code lets someone make their own copy of a bot. It shares the bot’s setup, not your conversations with it.",
+    title: "learn.marketplaceTitle",
+    lead: "learn.marketplaceLead",
     light: "/marketplace/learn-more-marketplace-light.webp",
     dark: "/marketplace/learn-more-marketplace-dark.webp",
     sections: sharingSections,
-    note: "Open your bot’s Share menu and choose Publish to Marketplace. Gamagitos gives you a reviewed prompt that prepares the listing and pull request.",
-    back: "Back to Marketplace",
+    note: "learn.marketplaceNote",
+    back: "learn.backMarketplace",
   },
   share: {
-    title: "Before you share a bot code",
-    lead: "Anyone with the code can import a copy of this bot. Your conversations and files do not go with it, but its instructions do.",
+    title: "learn.shareTitle",
+    lead: "learn.shareLead",
     light: "/marketplace/learn-more-share-light.webp",
     dark: "/marketplace/learn-more-share-dark.webp",
     sections: sharingSections,
-    back: "Back to sharing",
+    back: "learn.backShare",
   },
   import: {
-    title: "Before you import a bot",
-    lead: "Importing a code adds a new bot based on someone else’s setup. That setup can shape how the bot behaves in your workspace.",
+    title: "learn.importTitle",
+    lead: "learn.importLead",
     light: "/marketplace/learn-more-import-light.webp",
     dark: "/marketplace/learn-more-import-dark.webp",
     sections: [
-      { title: "What the code can set", text: "It may include the bot’s instructions, setup steps, model, permission mode, and tool settings. These settings affect what the imported bot is asked to do." },
-      { title: "What does not come with it", text: "The sender’s conversations, local files, workspace path, and completed setup status do not transfer. The bot will use your workspace when you run it." },
-      { title: "Review before you add it", text: "The current preview shows basic details, not every setting inside the code. Import only from someone you trust. If the bot needs setup, that process may start as soon as you add it." },
+      { title: "learn.importCanSetTitle", text: "learn.importCanSetText" },
+      { title: "learn.importNotComesTitle", text: "learn.importNotComesText" },
+      { title: "learn.importReviewTitle", text: "learn.importReviewText" },
     ],
-    back: "Back to import",
+    back: "learn.backImport",
   },
   permissions: {
-    title: "Choose how your bot works",
-    lead: "Permissions decide when your bot needs your approval to use tools. Choose a mode for each conversation before you send a message.",
+    title: "learn.permissionsTitle",
+    lead: "learn.permissionsLead",
     light: "/marketplace/learn-more-permissions-light.webp",
     dark: "/marketplace/learn-more-permissions-dark.webp",
     sections: [
-      { title: "Ask before tools", text: "Review each tool action before it runs. Choose this when you want to stay closely involved in the work." },
-      { title: "Auto-approve", text: "The bot can run tools without asking, including actions that may edit files or run commands. Use this only when you trust the bot and the task." },
-      { title: "Plan only", text: "The bot can explore the task and suggest an approach without making edits. Switch modes when you are ready for it to act." },
+      { title: "learn.permissionsAskTitle", text: "learn.permissionsAskText" },
+      { title: "learn.permissionsAutoTitle", text: "learn.permissionsAutoText" },
+      { title: "learn.permissionsPlanTitle", text: "learn.permissionsPlanText" },
     ],
-    note: "A change applies to the next message in this conversation. It does not change the bot’s default or a reply already in progress.",
-    back: "Back to conversation",
+    note: "learn.permissionsNote",
+    back: "learn.backConversation",
   },
 } as const;
 
 export default function LearnMorePanel({ kind, onBack }: { kind: LearnMoreKind; onBack: () => void }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const panelRef = useRef<HTMLDivElement>(null);
   const backRef = useRef(onBack);
   backRef.current = onBack;
@@ -111,7 +106,7 @@ export default function LearnMorePanel({ kind, onBack }: { kind: LearnMoreKind; 
 
   return (
     <div ref={panelRef} className="profile-pane learn-more-pane" role="dialog" aria-modal="true" aria-labelledby="learn-more-title" onKeyDown={keepFocus}>
-      <PanelBack onClick={onBack} aria-label={item.back} />
+      <PanelBack onClick={onBack} aria-label={tr(item.back)} />
       <div className="profile-pane-inner">
         {"light" in item && <>
           <Image className="learn-more-cover-image light" src={item.light} alt="" width={1360} height={433} sizes="(max-width: 728px) calc(100vw - 48px), 680px" />
@@ -119,16 +114,16 @@ export default function LearnMorePanel({ kind, onBack }: { kind: LearnMoreKind; 
         </>}
         <article className="learn-more-article">
           <header className="learn-more-head">
-            <h2 id="learn-more-title">{item.title}</h2>
-            <p>{item.lead}</p>
+            <h2 id="learn-more-title">{tr(item.title)}</h2>
+            <p>{tr(item.lead)}</p>
           </header>
           {item.sections.map(({ title, text }) => (
             <section className="learn-more-section" key={title}>
               <AnimatedActionIcon icon={ArrowRightIcon} className="learn-more-section-arrow" size={16} />
-              <div><h3>{title}</h3><p>{text}</p></div>
+              <div><h3>{tr(title)}</h3><p>{tr(text)}</p></div>
             </section>
           ))}
-          {"note" in item && <p className="learn-more-note">{item.note}</p>}
+          {"note" in item && <p className="learn-more-note">{tr((item as { note: MessageKey }).note)}</p>}
         </article>
       </div>
     </div>

@@ -6,6 +6,7 @@ import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 import { useUserProfile } from "./app-providers";
 
 import { userInitials } from "../lib/user-prefs";
+import { t, useLocale } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 
 // User profile trigger: avatar + name + dropdown chevron.
@@ -20,13 +21,14 @@ export default function UserChip({
   onClick?: () => void;
 }) {
   const { ready } = useUserProfile();
+  const locale = useLocale();
   return (
     <Button
       type="button"
       className="user-chip"
       data-profile-ready={ready}
       onClick={onClick}
-      aria-label={`${name} — open profile`}
+      aria-label={`${name} — ${t(locale, "user.openProfile")}`}
     >
       <span className="user-chip-avatar" aria-hidden="true">
         {photo ? (

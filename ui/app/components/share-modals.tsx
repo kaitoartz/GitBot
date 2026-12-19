@@ -19,6 +19,7 @@ import { parseShare, shareCode, sharePrefix } from "../lib/share";
 import { MARKETPLACE_PUBLISH_GUIDE_URL, MARKETPLACE_PUBLISH_PROMPT } from "../lib/marketplace-publish";
 import botAuthorPromptLines from "../lib/bot-author-prompt.json";
 import { useScrollEdge } from "../lib/use-scroll-edge";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 import type { Bot } from "../lib/gitbot";
 
 function Shell({
@@ -37,6 +38,8 @@ function Shell({
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const shellLocale = useLocale();
+  const shellTr = (key: MessageKey) => t(shellLocale, key);
   useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     return () => { if (opener?.isConnected) opener.focus(); };
@@ -71,7 +74,7 @@ function Shell({
     <div className="backdrop" inert={inactive} aria-hidden={inactive} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal={!inactive} aria-label={title} onKeyDown={handleKeyDown}>
         <div className="modal-head">
-          {onBack && <BackButton onClick={onBack} aria-label="Back to sharing options">{null}</BackButton>}
+          {onBack && <BackButton onClick={onBack} aria-label={shellTr("share.backOptions")}>{null}</BackButton>}
           <h2>{title}</h2>
           <CloseButton onClick={onClose} />
           {headerContent}
@@ -83,6 +86,8 @@ function Shell({
 }
 
 export function CreateBotWithAgentModal({ onClose }: { onClose: () => void }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [copied, setCopied] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const prompt = botAuthorPromptLines.join("\n");
@@ -100,11 +105,11 @@ export function CreateBotWithAgentModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Shell title="Create bot with an agent" onClose={onClose}>
+    <Shell title={tr("share.createAgent")} onClose={onClose}>
       <div className="agent-create-content">
-        <p className="agent-create-intro">Copy this prompt into Claude Code, Codex, or OpenCode. The agent works out the bot with you, shows the complete definition for review, and only adds it after you approve.</p>
+        <p className="agent-create-intro">{tr("share.createAgentIntro")}</p>
         <div className="field share-code-field agent-create-prompt">
-          <label htmlFor="bot-author-prompt">Agent prompt<span className="share-code-format">Markdown</span></label>
+          <label htmlFor="bot-author-prompt">{tr("share.agentPrompt")}<span className="share-code-format">Markdown</span></label>
           <div className="share-code-viewport">
             <div className={`chat-scroll-edge chat-scroll-edge-top${scrollEdge === "top" ? " is-visible" : ""}`} aria-hidden="true" />
             <textarea
@@ -124,11 +129,11 @@ export function CreateBotWithAgentModal({ onClose }: { onClose: () => void }) {
             <span className="share-privacy-icon" style={{ color: "var(--brand-sun)" }} aria-hidden="true">
               <AnimatedActionIcon icon={ShieldCheckIcon} size={22} />
             </span>
-            <p>The agent must show you the complete definition before it writes the bot. Refresh this page once it has.</p>
+            <p>{tr("share.agentPrivacy")}</p>
           </div>
-          <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyPrompt} aria-label={copied ? "Prompt copied" : "Copy agent prompt"}>
-            <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />Copy prompt</span>
-            <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />Prompt copied</span>
+          <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyPrompt} aria-label={copied ? tr("share.promptCopied") : tr("share.copyPrompt")}>
+            <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />{tr("share.copyPrompt")}</span>
+            <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />{tr("share.promptCopied")}</span>
           </button>
         </div>
       </div>
@@ -139,6 +144,8 @@ export function CreateBotWithAgentModal({ onClose }: { onClose: () => void }) {
 // The publishing prompt is the Library guide verbatim, so it is the same for
 // everyone: no bot to choose, nothing to customise before copying.
 function PublishPrompt() {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,9 +170,9 @@ function PublishPrompt() {
 
   return (
     <div className="publish-content">
-      <p className="publish-intro">Copy this prompt into Claude Code, Codex, or OpenCode. The agent works out with you which bot to publish, drafts the listing, and asks before creating a pull request.</p>
+      <p className="publish-intro">{tr("share.publishIntro")}</p>
       <div className="field share-code-field publish-prompt">
-        <label htmlFor="marketplace-publish-prompt">Publishing prompt<span className="share-code-format">Markdown</span></label>
+        <label htmlFor="marketplace-publish-prompt">{tr("share.publishingPrompt")}<span className="share-code-format">Markdown</span></label>
         <div className="share-code-viewport">
           <div className={`chat-scroll-edge chat-scroll-edge-top${scrollEdge === "top" ? " is-visible" : ""}`} aria-hidden="true" />
           <textarea ref={promptRef} id="marketplace-publish-prompt" className="code" readOnly spellCheck={false} value={MARKETPLACE_PUBLISH_PROMPT} aria-describedby="publish-review-note" />
@@ -176,26 +183,27 @@ function PublishPrompt() {
         <div className="share-copy-privacy">
           <span className="share-privacy-icon" style={{ color: "var(--brand-sun)" }} aria-hidden="true"><AnimatedActionIcon icon={ShieldCheckIcon} size={22} /></span>
           <div>
-            <p id="publish-review-note">Check bot instructions for private details before sharing. Review the final listing and diff before approving.</p>
-            <span className="share-copy-status" role="status">{copyError ? "Select the prompt and copy it manually." : ""}</span>
+            <p id="publish-review-note">{tr("share.publishReview")}</p>
+            <span className="share-copy-status" role="status" aria-live="polite">{copyError ? tr("share.selectCopyManually") : ""}</span>
           </div>
         </div>
-        <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyPrompt} aria-label={copied ? "Publishing prompt copied" : "Copy publishing prompt"}>
-          <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />Copy prompt</span>
-          <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />Prompt copied</span>
+        <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyPrompt} aria-label={copied ? tr("share.publishCopied") : tr("share.copyPublishing")}>
+          <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />{tr("share.copyPrompt")}</span>
+          <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />{tr("share.promptCopied")}</span>
         </button>
       </div>
       <div className="publish-manual">
-        <div><strong>Publish manually</strong><p>Add the listing yourself and open a pull request on GitHub.</p></div>
-        <a className="btn-secondary" href={MARKETPLACE_PUBLISH_GUIDE_URL} target="_blank" rel="noreferrer">Open guide<AnimatedActionIcon icon={ArrowRightIcon} size={16} aria-hidden="true" /></a>
+        <div><strong>{tr("share.publishManually")}</strong><p>{tr("share.publishManuallyDesc")}</p></div>
+        <a className="btn-secondary" href={MARKETPLACE_PUBLISH_GUIDE_URL} target="_blank" rel="noreferrer">{tr("share.openGuide")}<AnimatedActionIcon icon={ArrowRightIcon} size={16} aria-hidden="true" /></a>
       </div>
     </div>
   );
 }
 
 export function PublishToMarketplaceModal({ onClose, inactive = false }: { onClose: () => void; inactive?: boolean }) {
+  const locale = useLocale();
   return (
-    <Shell title="Publish to Marketplace" onClose={onClose} inactive={inactive}>
+    <Shell title={t(locale, "share.publish")} onClose={onClose} inactive={inactive}>
       <PublishPrompt />
     </Shell>
   );
@@ -215,6 +223,8 @@ export function ShareModal({
   inactive?: boolean;
   initialView?: "options" | "code" | "publish";
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [view, setView] = useState<"options" | "code" | "publish">(initialView);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -240,10 +250,10 @@ export function ShareModal({
   const avatar = resolveAvatar(getAvatarPref(bot.id), { mascot: defaultMascotFor(bot.id), color: botTile(bot.id) });
   return (
     <Shell
-      title={view === "code" ? "Share with code" : view === "publish" ? "Publish to Marketplace" : `Share ${bot.name}`}
+      title={view === "code" ? tr("share.withCode") : view === "publish" ? tr("share.publish") : `${tr("share.shareBotName")} ${bot.name}`}
       headerContent={view === "code" ? (
           <div className="share-code-intro">
-            <p>Copy this code to share <BotName color={avatar.color}>{bot.name}</BotName> with anyone. {onLearnMore && <button type="button" className="text-action share-learn-more" onClick={onLearnMore}>Learn more</button>}</p>
+            <p>{tr("share.codeIntro")} <BotName color={avatar.color}>{bot.name}</BotName> {onLearnMore && <button type="button" className="text-action share-learn-more" onClick={onLearnMore}>{t(locale, "chat.learnMore")}</button>}</p>
           </div>
       ) : undefined}
       onClose={onClose}
@@ -252,15 +262,15 @@ export function ShareModal({
     >
       {view === "options" ? (
         <>
-          <p className="share-intro">Choose how you want to share this bot.</p>
+          <p className="share-intro">{tr("share.chooseHow")}</p>
           <div className="share-methods">
             <button type="button" className="share-method" onClick={() => setView("code")} data-initial-focus>
               <span className="share-method-icon" aria-hidden="true">
                 <AnimatedActionIcon icon={CodeIcon} size={19} />
               </span>
               <span className="share-method-copy">
-                <strong>Share with code</strong>
-                <span>Send a code someone else can use to import the bot.</span>
+                <strong>{tr("share.withCode")}</strong>
+                <span>{tr("share.codeDesc")}</span>
               </span>
               <AnimatedActionIcon icon={ArrowRightIcon} className="share-method-arrow" size={17} aria-hidden="true" />
             </button>
@@ -269,8 +279,8 @@ export function ShareModal({
                 <AnimatedActionIcon icon={StoreIcon} size={19} />
               </span>
               <span className="share-method-copy">
-                <strong>Publish to Marketplace</strong>
-                <span>Make your bot discoverable by the Gamagitos community.</span>
+                <strong>{tr("share.publish")}</strong>
+                <span>{tr("share.publishDesc")}</span>
               </span>
               <AnimatedActionIcon icon={ArrowRightIcon} className="share-method-arrow" size={17} aria-hidden="true" />
             </button>
@@ -287,7 +297,7 @@ export function ShareModal({
           </div>
           <div className="share-code-content">
             <div className="field share-code-field">
-              <label htmlFor="bot-share-code">Bot code<span className="share-code-format">Base64URL</span></label>
+              <label htmlFor="bot-share-code">{tr("share.botCode")}<span className="share-code-format">Base64URL</span></label>
               <div className="share-code-viewport">
               <div className={`chat-scroll-edge chat-scroll-edge-top${scrollEdge === "top" ? " is-visible" : ""}`} aria-hidden="true" />
               <textarea
@@ -311,13 +321,13 @@ export function ShareModal({
                 <AnimatedActionIcon icon={ShieldCheckIcon} size={22} />
               </span>
               <div>
-                <p id="share-code-privacy">Only bot settings and instructions are shared.<br />Chats and local files stay private.</p>
-                <span className="share-copy-status" role="status">{copyError ? "Select the code and copy it manually." : ""}</span>
+                <p id="share-code-privacy">{tr("share.codePrivacy")}<br />{tr("share.codePrivacy2")}</p>
+                <span className="share-copy-status" role="status" aria-live="polite">{copyError ? tr("share.selectCodeManually") : ""}</span>
               </div>
             </div>
-            <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyCode} aria-label={copied ? "Copied" : "Copy code"}>
-              <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />Copy code</span>
-              <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />Copied</span>
+            <button type="button" className="btn-primary share-copy-button" data-initial-focus data-copied={copied} onClick={copyCode} aria-label={copied ? t(locale, "queue.copied") : tr("share.copyCode")}>
+              <span aria-hidden="true"><AnimatedActionIcon icon={CopyIcon} size={16} />{tr("share.copyCode")}</span>
+              <span aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />{t(locale, "queue.copied")}</span>
             </button>
           </div>
         </>
@@ -340,21 +350,23 @@ export function ImportModal({
   onLearnMore?: () => void;
   inactive?: boolean;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [text, setText] = useState("");
   const codeRef = useRef<HTMLTextAreaElement>(null);
   const scrollEdge = useScrollEdge(codeRef);
   const parsed = text.trim() ? parseShare(text) : null;
   const bad = text.trim() !== "" && !parsed;
   return (
-    <Shell title="Import bot" onClose={onClose} inactive={inactive} headerContent={
+    <Shell title={tr("shell.importBot")} onClose={onClose} inactive={inactive} headerContent={
       <div className="share-code-intro">
-        <p>Paste a bot code to preview it before importing. {onLearnMore && <button type="button" className="text-action share-learn-more" onClick={onLearnMore}>Learn more</button>}</p>
+        <p>{tr("share.importIntro")} {onLearnMore && <button type="button" className="text-action share-learn-more" onClick={onLearnMore}>{t(locale, "chat.learnMore")}</button>}</p>
       </div>
     }>
       <div className="import-content">
       <div className="share-code-content">
         <div className="field share-code-field">
-          <label htmlFor="bot-import-code">Bot code<span className="share-code-format">Base64URL / JSON</span></label>
+          <label htmlFor="bot-import-code">{tr("share.botCode")}<span className="share-code-format">Base64URL / JSON</span></label>
           <div className="share-code-viewport">
             <div className={`chat-scroll-edge chat-scroll-edge-top${scrollEdge === "top" ? " is-visible" : ""}`} aria-hidden="true" />
             <textarea
@@ -373,7 +385,7 @@ export function ImportModal({
           </div>
         </div>
       </div>
-      {bad && <p className="chat-error" id="bot-import-error" role="alert">This code isn’t valid. Check that you copied the entire bot code.</p>}
+      {bad && <p className="chat-error" id="bot-import-error" role="alert">{tr("share.importCodeInvalid")}</p>}
       {parsed && (
         <div className="share-bot-summary" aria-live="polite">
           <span className="share-method-icon" aria-hidden="true"><AnimatedActionIcon icon={CodeIcon} size={24} /></span>
@@ -381,7 +393,7 @@ export function ImportModal({
             <h3>{String(parsed.name)}</h3>
             {typeof parsed.description === "string" && parsed.description.trim() && <p>{parsed.description}</p>}
             {typeof parsed.setupInstructions === "string" && parsed.setupInstructions.trim() !== "" && (
-              <p>Needs setup on this machine — a setup thread starts when you add it.</p>
+              <p>{tr("share.importNeedsSetup")}</p>
             )}
           </div>
         </div>
@@ -391,10 +403,10 @@ export function ImportModal({
           <span className="share-privacy-icon" style={{ color: "var(--brand-sun)" }} aria-hidden="true">
             <AnimatedActionIcon icon={ShieldCheckIcon} size={22} />
           </span>
-          <p>Only bot settings and instructions are imported.<br />No chat history or local files are transferred.</p>
+          <p>{tr("share.importPrivacy")}<br />{tr("share.importPrivacy2")}</p>
         </div>
         <button type="button" className="btn-primary" disabled={!parsed} onClick={() => parsed && onAdd(parsed)}>
-          Import bot
+          {tr("shell.importBot")}
         </button>
       </div>
       </div>

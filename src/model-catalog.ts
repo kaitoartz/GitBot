@@ -25,7 +25,21 @@ interface CacheEntry {
 }
 
 const TTL_MS = 60_000;
+// GIT-245: a providerN->models cache is cheap, but an unbounded Map grows with
+// every provider id ever asked for (typos included). Cap it: oldest entries go
+// first when the next one lands over the limit.
+const CACHE_MAX = 64;
 const cache = new Map<string, CacheEntry>();
+
+function putCache(providerID: string, entry: CacheEntry): void {
+  cache.delete(providerID);
+  cache.set(providerID, entry);
+  while (cache.size > CACHE_MAX) {
+    const oldest = cache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
 
 function configCandidates(): string[] {
   const out: string[] = [];
@@ -185,7 +199,7 @@ export async function getProviderCatalog(providerID: string): Promise<CatalogRes
     const models = raw
       .map((m: any) => (typeof m === "string" ? m : String(m?.id ?? "")))
       .filter(Boolean);
-    cache.set(providerID, { at: now, models, baseURL });
+    putCache(providerID, { at: now, models, baseURL });
     return { models, source: "live", baseURL };
   } catch (err: any) {
     const message = err?.name === "TimeoutError" ? "timeout" : err?.message ?? String(err);

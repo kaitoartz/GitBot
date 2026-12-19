@@ -18,6 +18,9 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { SHORTCUTS, formatShortcut, type ShortcutId } from "../lib/shortcuts";
+import { APPEARANCE_KEY, DEFAULT_APPEARANCE, applyAppearancePrefs, loadAppearancePrefs, type AppearancePrefs } from "../lib/appearance-prefs";
+export { DEFAULT_APPEARANCE, applyAppearancePrefs, loadAppearancePrefs } from "../lib/appearance-prefs";
+export type { AppearancePrefs } from "../lib/appearance-prefs";
 import { beep, isMuted, requestNotifyPermission, setMuted } from "../lib/notify-sound";
 import {
   deleteCloudKeys,
@@ -45,71 +48,6 @@ export type SettingsSection =
   | "notifications"
   | "models"
   | "providers";
-
-export type AppearancePrefs = {
-  steps: "default" | "verbose";
-  theme: "system" | "light" | "dark";
-  contrast: "default" | "strong";
-  font: string;
-  fontSize: string;
-  bg: string;
-  fg: string;
-  accent: string;
-};
-
-const APPEARANCE_KEY = "gitbot:appearance-prefs";
-
-export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  steps: "default",
-  theme: "dark",
-  contrast: "default",
-  font: "System",
-  fontSize: "14px",
-  bg: "#070708",
-  fg: "#D7D7D7",
-  accent: "#E1FC07",
-};
-
-export function loadAppearancePrefs(): AppearancePrefs {
-  if (typeof window === "undefined") return DEFAULT_APPEARANCE;
-  try {
-    const raw = localStorage.getItem(APPEARANCE_KEY);
-    if (!raw) return DEFAULT_APPEARANCE;
-    return { ...DEFAULT_APPEARANCE, ...(JSON.parse(raw) as Partial<AppearancePrefs>) };
-  } catch {
-    return DEFAULT_APPEARANCE;
-  }
-}
-
-const FONT_MAP: Record<string, string> = {
-  System: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  Inter: '"Inter", system-ui, -apple-system, sans-serif',
-  Geist: '"Geist", system-ui, -apple-system, sans-serif',
-  Mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-};
-
-export function applyAppearancePrefs(prefs: AppearancePrefs): void {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.style.setProperty("--gb-user-font", FONT_MAP[prefs.font] ?? FONT_MAP.System);
-  root.style.setProperty("--gb-user-font-size", prefs.fontSize);
-  root.style.setProperty("--gb-user-accent", prefs.accent);
-  root.style.setProperty("--gb-user-bg", prefs.bg);
-  root.style.setProperty("--gb-user-fg", prefs.fg);
-  root.dataset.gbContrast = prefs.contrast;
-  root.dataset.gbSteps = prefs.steps;
-  const resolved =
-    prefs.theme === "dark" || prefs.theme === "light"
-      ? prefs.theme
-      : window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-  root.dataset.theme = resolved;
-  root.style.colorScheme = resolved;
-  try {
-    localStorage.setItem("gitbot-theme", resolved);
-  } catch {}
-}
 
 const NAV_ITEMS: { id: SettingsSection; labelKey: MessageKey; keywords: string }[] = [
   { id: "general", labelKey: "nav.general", keywords: "general workspace view mode console companion responsive layout idioma language" },
@@ -305,7 +243,7 @@ export default function SettingsModal({
 
   async function removeAllProviderKeys() {
     if (savingProvider || removingKeys) return;
-    if (!window.confirm("¿Eliminar todas las claves de proveedores conectadas? Esta acción no se puede deshacer.")) {
+    if (!window.confirm(tr("settings.confirmDeleteKeys"))) {
       return;
     }
     setRemovingKeys(true);
@@ -432,8 +370,8 @@ export default function SettingsModal({
                         type="button"
                         className={prefs.theme === "system" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "system")}
-                        title="System"
-                        aria-label="System theme"
+                        title={tr("settings.systemTheme")}
+                        aria-label={tr("settings.systemTheme")}
                       >
                         <IconDeviceDesktop size={15} stroke={1.7} />
                       </Button>
@@ -441,8 +379,8 @@ export default function SettingsModal({
                         type="button"
                         className={prefs.theme === "light" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "light")}
-                        title="Light"
-                        aria-label="Light theme"
+                        title={tr("settings.lightTheme")}
+                        aria-label={tr("settings.lightTheme")}
                       >
                         <IconSun size={15} stroke={1.7} />
                       </Button>
@@ -450,8 +388,8 @@ export default function SettingsModal({
                         type="button"
                         className={prefs.theme === "dark" ? "is-active" : ""}
                         onClick={() => updatePref("theme", "dark")}
-                        title="Dark"
-                        aria-label="Dark theme"
+                        title={tr("settings.darkTheme")}
+                        aria-label={tr("settings.darkTheme")}
                       >
                         <IconMoon size={15} stroke={1.7} />
                       </Button>
@@ -486,15 +424,15 @@ export default function SettingsModal({
                         if (typeof value === "string") updatePref("font", value);
                       }}
                     >
-                      <SelectTrigger className="gb-settings-select" aria-label="Font family">
+                      <SelectTrigger className="gb-settings-select" aria-label={tr("settings.fontFamily")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          <SelectItem value="System">System Sans</SelectItem>
+                          <SelectItem value="System">{tr("settings.fontSystem")}</SelectItem>
                           <SelectItem value="Inter">Inter</SelectItem>
                           <SelectItem value="Geist">Geist</SelectItem>
-                          <SelectItem value="Mono">Monospace</SelectItem>
+                          <SelectItem value="Mono">{tr("settings.fontMono")}</SelectItem>
                         </SelectGroup>
                       </SelectContent>
                     </Select>
@@ -508,7 +446,7 @@ export default function SettingsModal({
                         if (typeof value === "string") updatePref("fontSize", value);
                       }}
                     >
-                      <SelectTrigger className="gb-settings-select" aria-label="Font size">
+                      <SelectTrigger className="gb-settings-select" aria-label={tr("appearance.fontSize")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -681,13 +619,13 @@ export default function SettingsModal({
               </section>
 
               <section className="gb-settings-section">
-                <h3>Design System</h3>
+                <h3>{tr("settings.designSystem")}</h3>
                 <div className="gb-settings-card">
                   <div className="gb-settings-row">
                     <div className="gb-settings-row-copy">
-                      <div className="gb-settings-row-title">Gamagitos Design System</div>
+                      <div className="gb-settings-row-title">{tr("settings.designSystemTitle")}</div>
                       <div className="gb-settings-row-desc">
-                        Tokens, componentes, estados y contrato visual en vivo (/design-system).
+                        {tr("settings.designSystemDesc")}
                       </div>
                     </div>
                     <a
@@ -695,7 +633,7 @@ export default function SettingsModal({
                       className="gb-settings-pill-btn"
                       style={{ textDecoration: "none" }}
                     >
-                      Abrir →
+                      {tr("settings.open")}
                     </a>
                   </div>
                 </div>

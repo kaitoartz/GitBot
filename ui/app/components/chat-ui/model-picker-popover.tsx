@@ -13,6 +13,7 @@ import {
   IconSparkles,
   IconX,
 } from "@tabler/icons-react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -35,6 +36,7 @@ export default function ModelPickerPopover({
   open: boolean;
   onClose: () => void;
 }) {
+  const locale = useLocale();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -102,11 +104,11 @@ export default function ModelPickerPopover({
       <Button
         type="button"
         className="gb-popover-scrim"
-        aria-label="Close model picker"
+        aria-label={t(locale, "chat.closeModelPicker")}
         tabIndex={-1}
         onClick={onClose}
       />
-      <div className="gb-model-popover" role="dialog" aria-label="Choose a model">
+      <div className="gb-model-popover" role="dialog" aria-label={t(locale, "chat.chooseModel")}>
         <div className="gb-model-search">
           <IconSearch size={15} stroke={1.8} aria-hidden="true" />
           <Input
@@ -114,8 +116,8 @@ export default function ModelPickerPopover({
             value={query}
             onChange={(ev) => setQuery(ev.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder="Search models"
-            aria-label="Search models"
+            placeholder={t(locale, "chat.searchModels")}
+            aria-label={t(locale, "chat.searchModels")}
             role="combobox"
             aria-expanded
             aria-controls={listId}
@@ -126,15 +128,15 @@ export default function ModelPickerPopover({
               type="button"
               className="gb-model-clear"
               onClick={() => setQuery("")}
-              aria-label="Clear search"
+              aria-label={t(locale, "chat.clearSearch")}
             >
               <IconX size={13} stroke={2} aria-hidden="true" />
             </Button>
           ) : null}
         </div>
-        <div className="gb-model-list" id={listId} role="listbox" aria-label="Models">
+        <div className="gb-model-list" id={listId} role="listbox" aria-label={t(locale, "chat.models")}>
           {filtered.length === 0 ? (
-            <p className="gb-model-empty">No models match &ldquo;{query}&rdquo;.</p>
+            <p className="gb-model-empty">{t(locale, "chat.noModelsMatch")} &ldquo;{query}&rdquo;.</p>
           ) : (
             filtered.map((model, i) => {
               const active = model.id === value;

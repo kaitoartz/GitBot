@@ -7,6 +7,7 @@ import BotFace from "./bot-face";
 import { getThreads } from "../lib/api";
 import type { Bot, ThreadFull } from "../lib/gitbot";
 import type { AvatarPref } from "../lib/avatar-prefs";
+import { t, useLocale } from "../lib/locale";
 
 const AGENT_LABELS: Record<string, string> = {
   "claude-code": "Claude Code",
@@ -14,23 +15,16 @@ const AGENT_LABELS: Record<string, string> = {
   opencode: "OpenCode",
 };
 
-const PERMISSION_LABELS: Record<string, string> = {
-  "ask-permissions": "Ask before each tool",
-  "auto-approve": "Auto-approve tools",
-  plan: "Plan only",
-};
-
-// Codex has no approval channel, so a mode names one of its sandboxes.
-const CODEX_PERMISSION_LABELS: Record<string, string> = {
-  "ask-permissions": "Edit in the working directory",
-  "auto-approve": "Full access",
-  plan: "Plan only",
-};
-
-function permissionLabel(mode: string | undefined, agent: string | undefined): string {
+function permissionLabel(mode: string | undefined, agent: string | undefined, locale: "es" | "en"): string {
   if (!mode) return "—";
-  const labels = agent === "codex" ? CODEX_PERMISSION_LABELS : PERMISSION_LABELS;
-  return labels[mode] ?? mode;
+  if (agent === "codex") {
+    if (mode === "ask-permissions") return t(locale, "botProfile.codexEdit");
+    if (mode === "auto-approve") return t(locale, "chat.codexFull");
+  } else {
+    if (mode === "ask-permissions") return t(locale, "chat.permAskLabel");
+    if (mode === "auto-approve") return t(locale, "chat.permAllLabel");
+  }
+  return mode === "plan" ? t(locale, "chat.permPlanLabel") : mode;
 }
 
 function timeAgo(iso: string): string {
@@ -109,6 +103,7 @@ export default function BotProfile({
   onShare: (view: "code" | "publish") => void;
   active?: boolean;
 }) {
+  const locale = useLocale();
   const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => { if (!active) setShareOpen(false); }, [active]);
   const [threads, setThreads] = useState<ThreadFull[] | null>(null);
@@ -174,7 +169,7 @@ export default function BotProfile({
           {setupPending ? (
             <p className="profile-setup-status">
               <i aria-hidden="true" />
-              Needs setup
+              {t(locale, "marketplace.setupNeeded")}
             </p>
           ) : null}
           {bot.description ? <p>{bot.description}</p> : null}
@@ -182,12 +177,12 @@ export default function BotProfile({
         <div className="profile-acts">
           <ShareDropdown open={shareOpen} onOpenChange={setShareOpen} onShare={onShare} label />
           <button type="button" className="btn-secondary" onClick={onEdit}>
-            Edit
+            {t(locale, "botProfile.edit")}
           </button>
         </div>
       </div>
       {threads == null ? (
-        <div className="skel profile-loading" aria-label="Loading activity">
+        <div className="skel profile-loading" aria-label={t(locale, "botProfile.loadingActivity")}>
           <i style={{ width: "70%" }} />
           <i style={{ width: "45%" }} />
         </div>
@@ -196,15 +191,15 @@ export default function BotProfile({
           <div className="profile-stats" aria-label="Activity totals">
             <div>
               <b>{chat.length}</b>
-              <span>{chat.length === 1 ? "Thread" : "Threads"}</span>
+              <span>{chat.length === 1 ? t(locale, "shell.thread") : t(locale, "shell.threads")}</span>
             </div>
             <div>
               <b>{messages}</b>
-              <span>{messages === 1 ? "Message" : "Messages"}</span>
+              <span>{messages === 1 ? t(locale, "botProfile.message") : t(locale, "botProfile.messages")}</span>
             </div>
             <div>
               <b>{lastActive}</b>
-              <span>Active</span>
+              <span>{t(locale, "botProfile.active")}</span>
             </div>
           </div>
           <div className="profile-contrib" role="img" aria-label="Bot activity over the past year">
@@ -225,7 +220,7 @@ export default function BotProfile({
             ))}
           </div>
           <p className="profile-contrib-legend" aria-hidden="true">
-            Less
+            {t(locale, "botProfile.less")}
             {[0, 1, 2, 3].map((l) => (
               <i
                 key={l}
@@ -234,29 +229,29 @@ export default function BotProfile({
                 }}
               />
             ))}
-            More
+            {t(locale, "botProfile.more")}
           </p>
         </>
       )}
       <dl className="profile-meta">
         <div>
-          <dt>Agent</dt>
+          <dt>{t(locale, "marketplace.agent")}</dt>
           <dd>{AGENT_LABELS[bot.agent] ?? bot.agent ?? "—"}</dd>
         </div>
         <div>
-          <dt>Model</dt>
+          <dt>{t(locale, "botProfile.model")}</dt>
           <dd>{bot.model || "Default"}</dd>
         </div>
         <div>
-          <dt>Permissions</dt>
-          <dd>{permissionLabel(bot.permissionMode, bot.agent)}</dd>
+          <dt>{t(locale, "marketplace.permissions")}</dt>
+          <dd>{permissionLabel(bot.permissionMode, bot.agent, locale)}</dd>
         </div>
         <div>
-          <dt>Tools</dt>
+          <dt>{t(locale, "botProfile.tools")}</dt>
           <dd title={bot.allowedTools?.join(", ")}>
             {bot.allowedTools?.length
               ? `${bot.allowedTools.join(", ")}${bot.agent === "codex" ? " (not enforced on Codex)" : ""}`
-              : "All tools"}
+              : t(locale, "botProfile.allTools")}
           </dd>
         </div>
       </dl>

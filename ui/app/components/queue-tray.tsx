@@ -11,6 +11,7 @@ import { PencilIcon } from "@animateicons/react/lucide/pencil-icon";
 import { TrashIcon } from "@animateicons/react/lucide/trash-icon";
 
 import { useEffect, useRef, useState } from "react";
+import { t, useLocale } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -36,6 +37,7 @@ export default function QueueTray({
   /** Drop the queued text entirely. */
   onDiscard: () => void;
 }) {
+  const locale = useLocale();
   const [render, setRender] = useState(text != null);
   const [leaving, setLeaving] = useState(false);
   const [shown, setShown] = useState(text ?? "");
@@ -94,7 +96,7 @@ export default function QueueTray({
     <div
       className={leaving ? "queue-tray leaving" : "queue-tray msg-in"}
       role="status"
-      aria-label="Queued message"
+      aria-label={t(locale, "queue.message")}
     >
       <Badge variant="secondary" className="queue-tray-icon" aria-hidden="true">
         <AnimatedActionIcon icon={CornerUpLeftIcon} size={14} />
@@ -118,8 +120,8 @@ export default function QueueTray({
           type="button"
           className="queue-icon-btn"
           onClick={onDiscard}
-          aria-label="Discard queued message"
-          data-tip="Discard"
+          aria-label={t(locale, "queue.discard")}
+          data-tip={t(locale, "chat.discard")}
         >
           <AnimatedActionIcon icon={TrashIcon} size={13} aria-hidden="true" />
         </Button>
@@ -127,10 +129,10 @@ export default function QueueTray({
           type="button"
           className="queue-icon-btn"
           onClick={() => setMenu((v) => !v)}
-          aria-label="Queued message options"
+          aria-label={t(locale, "queue.options")}
           aria-expanded={menu}
           aria-haspopup="menu"
-          data-tip="More options"
+          data-tip={t(locale, "queue.moreOptions")}
         >
           <AnimatedActionIcon icon={EllipsisIcon} size={14} aria-hidden="true" />
         </Button>
@@ -144,7 +146,7 @@ export default function QueueTray({
             aria-hidden="true"
             tabIndex={-1}
           />
-          <div className="queue-menu" role="menu" aria-label="Queued message options">
+          <div className="queue-menu" role="menu" aria-label={t(locale, "queue.options")}>
             <Button
               type="button"
               role="menuitem"
@@ -154,7 +156,7 @@ export default function QueueTray({
               }}
             >
               <AnimatedActionIcon icon={PencilIcon} size={14} aria-hidden="true" />
-              Edit in composer
+              {t(locale, "queue.editInComposer")}
             </Button>
             <Button type="button" role="menuitem" onClick={copyFull}>
               {copied ? (
@@ -162,7 +164,7 @@ export default function QueueTray({
               ) : (
                 <AnimatedActionIcon icon={CopyIcon} size={14} aria-hidden="true" />
               )}
-              {copied ? "Copied" : "Copy full message"}
+              {copied ? t(locale, "queue.copied") : t(locale, "queue.copyFull")}
             </Button>
           </div>
         </>

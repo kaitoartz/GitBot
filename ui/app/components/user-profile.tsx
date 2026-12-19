@@ -10,6 +10,7 @@ import { IconMapPin } from "@tabler/icons-react";
 import { PanelBack } from "./panel-controls";
 import type { UserPref } from "../lib/user-prefs";
 import { userInitials } from "../lib/user-prefs";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 const PHOTO_MAX_BYTES = 1024 * 1024; // 1MB — localStorage quota is ~5MB
 
@@ -24,6 +25,8 @@ function Field({
   hint?: string;
   children: React.ReactNode;
 }) {
+  const locale = useLocale();
+  const tr = (key: import("../lib/locale").MessageKey) => t(locale, key);
   return (
     <div className="field">
       <label htmlFor={htmlFor}>
@@ -83,6 +86,8 @@ export default function UserProfile({
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
 
   // Escape backs out one level: edit → view, view → close.
   useEffect(() => {
@@ -113,11 +118,11 @@ export default function UserProfile({
   function pickPhoto(file: File | undefined) {
     if (!file || reading) return;
     if (!file.type.startsWith("image/")) {
-      setError("That file isn't an image — pick a PNG or JPEG.");
+      setError(tr("profile.photoNotImage"));
       return;
     }
     if (file.size > PHOTO_MAX_BYTES) {
-      setError("Keep the photo under 1MB so it fits in local storage.");
+      setError(tr("profile.photoTooLarge"));
       return;
     }
     setReading(true);
@@ -128,12 +133,12 @@ export default function UserProfile({
         setPhoto(url);
         setError(null);
       } else {
-        setError("Couldn't read that image — try another file.");
+        setError(tr("profile.photoReadFailed"));
       }
       setReading(false);
     };
     reader.onerror = () => {
-      setError("Couldn't read that image — try another file.");
+      setError(tr("profile.photoReadFailed"));
       setReading(false);
     };
     reader.readAsDataURL(file);
@@ -142,13 +147,13 @@ export default function UserProfile({
   function save() {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Name can't be blank.");
+      setError(tr("profile.nameRequired"));
       nameRef.current?.focus({ preventScroll: true });
       return;
     }
     const mail = email.trim();
     if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
-      setError("That email doesn't look right — check it and try again.");
+      setError(tr("profile.emailInvalid"));
       return;
     }
     onSaved({ name: trimmed, email: mail, bio: bio.trim(), location: location.trim(), emailVerified: user.emailVerified, photo });
@@ -165,7 +170,7 @@ export default function UserProfile({
   }
 
   return (
-    <div className="profile-pane" aria-label="Your profile">
+    <div className="profile-pane" aria-label={tr("profile.yourProfile")}>
       <PanelBack onClick={() => editing ? setEditing(false) : onBack()} />
       <div className="profile-pane-inner">
         <div className="profile-cover-wrap">
@@ -181,8 +186,8 @@ export default function UserProfile({
               type="button"
               className="profile-avatar avatar-upload"
               onClick={openPicker}
-              aria-label={photo ? "Change profile photo" : "Upload profile photo"}
-              data-tip={photo ? "Change profile photo" : "Upload profile photo"}
+              aria-label={photo ? tr("profile.changePhoto") : tr("profile.uploadPhoto")}
+              data-tip={photo ? tr("profile.changePhoto") : tr("profile.uploadPhoto")}
             >
               {photo ? (
                 <img src={photo} alt="" className="profile-avatar-img" />
@@ -211,26 +216,26 @@ export default function UserProfile({
           <form
             key="edit"
             className="profile-edit profile-swap"
-            aria-label="Edit profile"
+            aria-label={tr("profile.edit")}
             onSubmit={(e) => {
               e.preventDefault();
               save();
             }}
           >
-            <h2 className="profile-edit-title">Edit profile</h2>
-            <Field label="Name" htmlFor="up-name">
+            <h2 className="profile-edit-title">{tr("profile.edit")}</h2>
+            <Field label={tr("profile.name")} htmlFor="up-name">
               <input
                 ref={nameRef}
                 id="up-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
+                placeholder={tr("profile.yourName")}
                 autoComplete="name"
                 required
                 maxLength={60}
               />
             </Field>
-            <Field label="Email" htmlFor="up-email">
+            <Field label={tr("profile.email")} htmlFor="up-email">
               <input
                 id="up-email"
                 type="email"
@@ -242,7 +247,7 @@ export default function UserProfile({
                 maxLength={254}
               />
             </Field>
-            <Field label="Bio" htmlFor="up-bio">
+            <Field label={tr("profile.bio")} htmlFor="up-bio">
               <textarea
                 id="up-bio"
                 value={bio}
@@ -250,22 +255,22 @@ export default function UserProfile({
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save();
                 }}
-                placeholder="One line about you"
+                placeholder={tr("profile.bioPlaceholder")}
                 rows={2}
                 maxLength={160}
               />
             </Field>
-            <Field label="Location" htmlFor="up-location">
+            <Field label={tr("profile.location")} htmlFor="up-location">
               <input
                 id="up-location"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="City, Country"
+                placeholder={tr("profile.locationPlaceholder")}
                 autoComplete="address-level2"
                 maxLength={80}
               />
             </Field>
-            <Field label="Photo">
+            <Field label={tr("profile.photo")}>
               <input
                 ref={fileRef}
                 type="file"
@@ -275,11 +280,11 @@ export default function UserProfile({
                   pickPhoto(e.target.files?.[0]);
                   e.target.value = "";
                 }}
-                aria-label="Upload profile photo"
+                aria-label={tr("profile.uploadPhoto")}
               />
               <div className="photo-row">
                 {reading ? (
-                  <span className="skel photo-loading" aria-label="Reading photo">
+                  <span className="skel photo-loading" aria-label={tr("profile.readingPhoto")}>
                     <i />
                   </span>
                 ) : photo ? (
@@ -300,23 +305,22 @@ export default function UserProfile({
                   disabled={reading}
                   onClick={openPicker}
                 >
-                  {photo ? "Change" : "Upload"}
+                  {photo ? tr("profile.change") : tr("profile.upload")}
                 </button>
                 {photo && !reading && (
                   <button
                     type="button"
                     className="btn-secondary"
                     onClick={() => setPhoto(null)}
-                    aria-label="Remove profile photo"
-                    data-tip="Remove photo"
+                    aria-label={tr("profile.removePhoto")}
+                    data-tip={tr("profile.removePhotoShort")}
                   >
                     <AnimatedActionIcon icon={TrashIcon} size={15} aria-hidden="true" />
                   </button>
                 )}
               </div>
           <span className="hint" id="up-photo-hint">
-                Stored on this device only. Email verification arrives with the
-                backend — nothing to confirm yet.
+                {tr("profile.photoLocalOnly")}
               </span>
             </Field>
             {error && (
@@ -331,14 +335,14 @@ export default function UserProfile({
                 className="btn-secondary"
                 onClick={() => setEditing(false)}
               >
-                Cancel
+                {tr("profile.cancel")}
               </button>
               <button
                 type="submit"
                 className="btn-primary"
                 disabled={!name.trim()}
               >
-                Save
+                {tr("profile.save")}
               </button>
             </div>
           </form>
@@ -353,22 +357,22 @@ export default function UserProfile({
                   {user.email && !user.emailVerified && (
                     <span
                       className="user-badge"
-                      title="Email verification arrives with the backend"
+                      title={tr("profile.emailBackend")}
                     >
-                      Unverified
+                      {tr("profile.unverified")}
                     </span>
                   )}
                   {user.email && user.emailVerified && (
                     <span
                       className="verify-pill"
                       role="img"
-                      aria-label="Email verified"
-                      title="Email verified"
+                      aria-label={tr("profile.emailVerified")}
+                      title={tr("profile.emailVerified")}
                       tabIndex={0}
                     >
                       <VerifiedBadge />
                       <span className="verify-label" aria-hidden="true">
-                        Email verified
+                        {tr("profile.emailVerified")}
                       </span>
                     </span>
                   )}
@@ -376,7 +380,7 @@ export default function UserProfile({
                 {shownLine ? (
                   <p className="user-bio">{shownLine}</p>
                 ) : (
-                  <p>Add your email below</p>
+                  <p>{tr("profile.addEmail")}</p>
                 )}
                 {user.location && (
                   <div className="user-sub">
@@ -393,7 +397,7 @@ export default function UserProfile({
                   className="btn-secondary"
                   onClick={startEdit}
                 >
-                  Edit profile
+                  {tr("profile.edit")}
                 </button>
               </div>
             </div>

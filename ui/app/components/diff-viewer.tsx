@@ -6,6 +6,7 @@ import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { getDiffs } from "../lib/api";
 import { parseUnifiedDiff, filterFiles, type FileDiff } from "../lib/diff";
 import LoadingState from "./loading-state";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -28,6 +29,8 @@ export default function DiffViewer({
   repoPath?: string;
   onClose: () => void;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [diffs, setDiffs] = useState<FileDiff[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(files[0] ?? "");
@@ -47,7 +50,7 @@ export default function DiffViewer({
         );
       })
       .catch((e) => {
-        if (alive) setError(e instanceof Error ? e.message : "Could not read the diff");
+        if (alive) setError(e instanceof Error ? e.message : tr("diff.couldNotRead"));
       });
     return () => {
       alive = false;
@@ -74,7 +77,7 @@ export default function DiffViewer({
       className="diff-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Diff viewer"
+      aria-label={tr("diff.viewer")}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
@@ -82,10 +85,10 @@ export default function DiffViewer({
       <div className="diff-modal">
         <div className="diff-modal-head">
           <div className="diff-title-group">
-            <span className="diff-eyebrow">Working tree</span>
-            <h2 className="diff-title">Cambios del turno</h2>
+            <span className="diff-eyebrow">{tr("diff.workingTree")}</span>
+            <h2 className="diff-title">{tr("diff.title")}</h2>
           </div>
-          <Button type="button" className="icon-btn diff-close" onClick={onClose} aria-label="Cerrar">
+          <Button type="button" className="icon-btn diff-close" onClick={onClose} aria-label={tr("diff.close")}>
             <XIcon size={16} />
           </Button>
         </div>
@@ -93,19 +96,18 @@ export default function DiffViewer({
         {error && <p className="chat-error">{error}</p>}
         {diffs === null && !error && (
           <div className="diff-loading">
-            <LoadingState label="Leyendo el diff" variant="Dots" />
+            <LoadingState label={tr("diff.reading")} variant="Dots" />
           </div>
         )}
         {diffs !== null && diffs.length === 0 && (
           <p className="diff-empty">
-            Ningún cambio pendiente en {files.length} archivo{files.length === 1 ? "" : "s"} del turno
-            — ya se revirtió o se commiteó.
+            {tr("diff.empty")} {files.length} {tr(files.length === 1 ? "diff.fileSuffix" : "diff.emptySuffix")}
           </p>
         )}
 
         {diffs !== null && diffs.length > 0 && (
           <div className="diff-layout">
-            <nav className="diff-file-list" role="listbox" aria-label="Archivos cambiados">
+            <nav className="diff-file-list" role="listbox" aria-label={tr("diff.changedFiles")}>
               {diffs.map((f, i) => (
                 <Button
                   key={f.file}
@@ -122,7 +124,7 @@ export default function DiffViewer({
                   <span className="diff-file-counts">
                     {f.added > 0 && <b className="add">+{f.added}</b>}
                     {f.removed > 0 && <b className="del">−{f.removed}</b>}
-                    {f.isNew && <i>new</i>}
+                    {f.isNew && <i>{tr("diff.new")}</i>}
                   </span>
                 </Button>
               ))}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 
 const TRUNCATE_CHARS = 320;
@@ -31,12 +32,6 @@ async function copyTextSafe(text: string): Promise<boolean> {
   }
 }
 
-const STATUS_LABEL: Record<"running" | "done" | "error", string> = {
-  running: "running",
-  done: "done",
-  error: "error",
-};
-
 export type ChatToolCardProps = {
   name: string;
   status: "running" | "done" | "error";
@@ -52,6 +47,12 @@ export default function ChatToolCard({
   output,
   defaultOpen = false,
 }: ChatToolCardProps) {
+  const locale = useLocale();
+  const statusLabel = {
+    running: t(locale, "chat.statusRunning"),
+    done: t(locale, "chat.statusDone"),
+    error: t(locale, "chat.statusFailed"),
+  };
   const [open, setOpen] = useState(defaultOpen);
   const [copied, setCopied] = useState(false);
   const [inputExpanded, setInputExpanded] = useState(false);
@@ -96,7 +97,7 @@ export default function ChatToolCard({
         </span>
         <span data-slot="chat-tool-card-name">{name}</span>
         <span data-slot="chat-tool-card-status" data-status={status}>
-          {STATUS_LABEL[status]}
+          {statusLabel[status]}
         </span>
         <svg
           data-slot="chat-tool-card-chevron"
@@ -117,9 +118,9 @@ export default function ChatToolCard({
               <div
                 data-slot="chat-tool-card-meta"
                 style={{ marginBottom: "4px", fontFamily: "inherit" }}
-              >
-                Input
-              </div>
+                >
+                  {t(locale, "chat.input")}
+                </div>
               <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
                 {inputExpanded ? inputData : inputShown}
               </pre>
@@ -137,9 +138,9 @@ export default function ChatToolCard({
                     fontSize: "var(--gb-text-xs)",
                     cursor: "pointer",
                   }}
-                >
-                  Expand
-                </Button>
+                  >
+                    {t(locale, "chat.expand")}
+                  </Button>
               )}
             </div>
           )}
@@ -149,9 +150,9 @@ export default function ChatToolCard({
               <div
                 data-slot="chat-tool-card-meta"
                 style={{ marginBottom: "4px", fontFamily: "inherit" }}
-              >
-                Output
-              </div>
+                >
+                  {t(locale, "chat.output")}
+                </div>
               <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
                 {outputExpanded ? outputData : outputShown}
               </pre>
@@ -169,9 +170,9 @@ export default function ChatToolCard({
                     fontSize: "var(--gb-text-xs)",
                     cursor: "pointer",
                   }}
-                >
-                  Expand
-                </Button>
+                  >
+                    {t(locale, "chat.expand")}
+                  </Button>
               )}
             </div>
           )}
@@ -194,7 +195,7 @@ export default function ChatToolCard({
                   cursor: "pointer",
                 }}
               >
-                {copied ? "Copied!" : "Copy"}
+                {copied ? t(locale, "chat.copied") : t(locale, "chat.copy")}
               </Button>
             </div>
           )}

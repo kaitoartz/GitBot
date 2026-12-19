@@ -18,7 +18,7 @@ export function useToast() {
     toasts.length > 0 ? (
       <div aria-live="polite" aria-relevant="additions text" className="toast-region">
         {toasts.map((t) => (
-          <div key={t.id} className="toast" role="status">
+          <div key={t.id} className="toast" role="status" aria-live="polite">
             {t.text}
           </div>
         ))}

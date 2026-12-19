@@ -3,6 +3,7 @@
 import { useState } from "react";
 import TextShimmer from "./text-shimmer";
 import { Button } from "@/components/ui/button";
+import { t, useLocale } from "../../lib/locale";
 
 export type CotStep = {
   id: string;
@@ -25,6 +26,7 @@ export default function ChainOfThought({
   defaultOpen = true,
 }: ChainOfThoughtProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const locale = useLocale();
 
   return (
     <div data-slot="chain-of-thought">
@@ -32,6 +34,7 @@ export default function ChainOfThought({
         type="button"
         data-slot="cot-trigger"
         aria-expanded={open}
+        aria-label={`${t(locale, "chat.expand")} ${title}`}
         onClick={() => setOpen((v) => !v)}
         style={{
           display: "flex",

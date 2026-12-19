@@ -75,6 +75,20 @@ const liveMessageIds = new Map<string, Set<string>>();
 // Context limits: providerID/modelID → token limit (null = unknown).
 let contextLimitsCache: Map<string, number | null> | null = null;
 
+/**
+ * GIT-245: drop the per-session usage bookkeeping when a finished session is
+ * evicted, so these maps do not grow with every session ever created. Thread-
+ * keyed seed entries (`thread:<id>`) are left alone: they are the history.
+ */
+export function releaseUsage(gitbotId: string): void {
+  liveTotals.delete(gitbotId);
+  liveMessageIds.delete(gitbotId);
+  lastWindowUsed.delete(gitbotId);
+  // emittedSnapshots is keyed by messageID, not session id, so it cannot be
+  // filtered per session; a size guard keeps it bounded over a long run.
+  if (emittedSnapshots.size > 5000) emittedSnapshots.clear();
+}
+
 // What a model can take and how it thinks, straight from config.providers().
 // Phase 2 uses `input.image` / `input.pdf` to gate the composer's clip;
 // Phase 4 will read `variants`. Null while the cache has not loaded.

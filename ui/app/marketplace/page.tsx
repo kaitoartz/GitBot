@@ -27,6 +27,7 @@ import { PublishToMarketplaceModal } from "../components/share-modals";
 import { useToast } from "../components/toast";
 import type { BotActivity } from "../components/bot-maker/registry";
 import { listMarketplaceBots, MarketplaceError, type MarketplaceBotCard, type MarketplaceCategory } from "../lib/marketplace";
+import { t, useLocale } from "../lib/locale";
 
 import "../v2-theme.css";
 import "./marketplace.css";
@@ -65,7 +66,7 @@ function matches(card: MarketplaceBotCard, query: string): boolean {
   return [card.name, card.description, card.author.name, card.author.github, card.category].some((s) => s.toLowerCase().includes(q));
 }
 
-function BotCard({ bot, onOpen }: { bot: MarketplaceBotCard; onOpen: (bot: MarketplaceBotCard) => void }) {
+function BotCard({ bot, onOpen, locale }: { bot: MarketplaceBotCard; onOpen: (bot: MarketplaceBotCard) => void; locale: "es" | "en" }) {
   return (
     <article className="popular-bot-card" data-slug={bot.slug}>
       <div className="popular-bot-avatar">
@@ -86,12 +87,12 @@ function BotCard({ bot, onOpen }: { bot: MarketplaceBotCard; onOpen: (bot: Marke
         <button
           className="btn-primary btn-compact popular-bot-open"
           type="button"
-          aria-label={`Open ${bot.name}`}
+          aria-label={`${t(locale, "marketplace.open")} ${bot.name}`}
           aria-haspopup="dialog"
           aria-controls="marketplace-bot-details"
           onClick={() => onOpen(bot)}
         >
-          Open
+          {t(locale, "marketplace.open")}
           <AnimatedActionIcon icon={ArrowUpRightIcon} size={16} aria-hidden="true" />
         </button>
       </div>
@@ -118,13 +119,15 @@ function SkeletonCards() {
 }
 
 const MARKETPLACE_BENEFITS = [
-  { kind: "community", icon: UsersIcon, short: "Built for Gamagitos", summary: "Community-made helpers", title: "Community-built, Gamagitos-ready", description: "Useful helpers made by people who understand the work around a repo." },
-  { kind: "permissions", icon: ShieldCheckIcon, short: "Safe by default", summary: "Permissions stay in your hands", title: "Permissions you control", description: "New marketplace installs start with permission checks enabled." },
-  { kind: "install", icon: ZapIcon, short: "Ready in minutes", summary: "Add one without breaking flow", title: "Install in a few clicks", description: "Bring a new Gamagitos into your workspace without breaking your flow." },
+  { kind: "community", icon: UsersIcon },
+  { kind: "permissions", icon: ShieldCheckIcon },
+  { kind: "install", icon: ZapIcon },
 ] as const;
 
 // 0.5s: One confident promise in generous space, followed by three quiet reasons to trust it.
 export default function MarketplacePage() {
+  const locale = useLocale();
+  const tr = (key: import("../lib/locale").MessageKey) => t(locale, key);
   const marketplaceBodyRef = useRef<HTMLDivElement>(null);
   const learnMoreButtonRef = useRef<HTMLButtonElement>(null);
   const { user, saveUser: savedUser } = useUserProfile();
@@ -236,11 +239,11 @@ export default function MarketplacePage() {
 
   const statusBlock = showError ? (
     <div className="marketplace-status" role="alert">
-      <strong>{load.status === "error" && load.unavailable ? "Marketplace is unavailable right now" : "Couldn’t load the marketplace"}</strong>
-      <p>{load.status === "error" && load.unavailable ? "Check your connection, then try again." : load.status === "error" ? load.message : ""}</p>
+      <strong>{load.status === "error" && load.unavailable ? tr("marketplace.unavailable") : tr("marketplace.couldNotLoad")}</strong>
+      <p>{load.status === "error" && load.unavailable ? tr("marketplace.checkConnection") : load.status === "error" ? load.message : ""}</p>
       <button type="button" className="btn-secondary btn-compact" onClick={loadBots}>
         <AnimatedActionIcon icon={RefreshCwIcon} size={15} aria-hidden="true" />
-        Try again
+        {tr("marketplace.tryAgain")}
       </button>
     </div>
   ) : null;
@@ -255,9 +258,9 @@ export default function MarketplacePage() {
         className="marketplace-topbar"
         actions={
           <>
-            <Link href="/" className="text-action topbar-marketplace-btn" aria-label="Back to workspace">
+            <Link href="/" className="text-action topbar-marketplace-btn" aria-label={tr("marketplace.backWorkspace")}>
               <AnimatedActionIcon icon={ArrowLeftIcon} size={16} aria-hidden="true" />
-              <span>Back to workspace</span>
+              <span>{tr("marketplace.backWorkspace")}</span>
             </Link>
             <span className="topbar-action-separator" aria-hidden="true" />
             <ThemeButton />
@@ -271,7 +274,7 @@ export default function MarketplacePage() {
       <div ref={marketplaceBodyRef} className={`page-body marketplace-body${userOpen || learnMoreOpen ? " is-profile-open" : ""}`} inert={userOpen || learnMoreOpen || publishOpen} aria-hidden={userOpen || learnMoreOpen || publishOpen}>
         <main className="marketplace-content" aria-labelledby="marketplace-heading">
           <section className="marketplace-hero">
-            <div className="marketplace-mark" role="group" aria-label="Four community Gamagitos">
+            <div className="marketplace-mark" role="group" aria-label={tr("marketplace.fourCommunityBots")}>
               <span className="marketplace-mark-bot" onPointerEnter={trackMarketplaceBot} onPointerMove={trackMarketplaceBot} onPointerLeave={resetMarketplaceBot}>
                 <MarketplaceMascot body="ghost" color="var(--brand-sun)" activity="success" size={29} label="Yellow ghost Gamagitos" />
               </span>
@@ -285,15 +288,15 @@ export default function MarketplacePage() {
                 <MarketplaceMascot body="heart" color="var(--brand-ember)" activity="listening" size={29} label="Orange heart Gamagitos" />
               </span>
             </div>
-            <h1 id="marketplace-heading">Find Gamagitos you can trust.</h1>
+            <h1 id="marketplace-heading">{tr("marketplace.heroTitle")}</h1>
             <p>
-              Explore each Gamagitos&apos;s instructions before making it your own.
+              {tr("marketplace.heroDesc")}
             </p>
-            <div className="marketplace-benefit-strip" aria-label="Marketplace benefits">
-              {MARKETPLACE_BENEFITS.map((benefit) => (
+            <div className="marketplace-benefit-strip" aria-label={t(locale, "shell.marketplace")}>
+              {MARKETPLACE_BENEFITS.map((benefit, index) => (
                 <div className="marketplace-benefit-summary" key={benefit.kind}>
                   <span className={`marketplace-benefit-icon ${benefit.kind}`} aria-hidden="true"><AnimatedActionIcon icon={benefit.icon} size={17} /></span>
-                  <span><strong>{benefit.short}</strong>{benefit.summary}</span>
+                  <span><strong>{tr(index === 0 ? "marketplace.communityShort" : index === 1 ? "marketplace.safeShort" : "marketplace.readyShort")}</strong>{tr(index === 0 ? "marketplace.outcomeCommunity" : index === 1 ? "marketplace.outcomeSafe" : "marketplace.outcomeReady")}</span>
                 </div>
               ))}
             </div>
@@ -305,13 +308,13 @@ export default function MarketplacePage() {
             <section className="marketplace-popular" aria-labelledby="popular-bots-heading" aria-busy={showSkeleton}>
               <div className="marketplace-section-heading">
                 <div>
-                  <h2 id="popular-bots-heading">{hasFeatured ? "Featured bots" : "New in the library"}</h2>
-                  <p>{hasFeatured ? "A few Gamagitos to explore and make your own." : "The latest Gamagitos to explore and make your own."}</p>
+                  <h2 id="popular-bots-heading">{hasFeatured ? tr("marketplace.featured") : tr("marketplace.newLibrary")}</h2>
+                  <p>{hasFeatured ? tr("marketplace.exploreFeatured") : tr("marketplace.exploreLatest")}</p>
                 </div>
               </div>
               {showSkeleton ? <SkeletonCards /> : (
                 <div className="popular-bot-grid">
-                  {featured.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} />)}
+                  {featured.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} locale={locale} />)}
                 </div>
               )}
             </section>
@@ -320,16 +323,16 @@ export default function MarketplacePage() {
           <section className="marketplace-benefits-section" aria-labelledby="marketplace-benefits-heading">
             <div className="marketplace-section-heading">
               <div>
-                <h2 id="marketplace-benefits-heading">Built for your workspace</h2>
-                <p>Useful bots, clear permissions, and a quick path to getting started.</p>
+                <h2 id="marketplace-benefits-heading">{tr("marketplace.builtWorkspace")}</h2>
+                <p>{tr("marketplace.benefitsDesc")}</p>
               </div>
             </div>
             <div className="marketplace-benefits">
-              {MARKETPLACE_BENEFITS.map((benefit) => (
+              {MARKETPLACE_BENEFITS.map((benefit, index) => (
                 <article className="marketplace-benefit" key={benefit.kind}>
                   <span className={`marketplace-benefit-art ${benefit.kind}`} aria-hidden="true" />
-                  <h3>{benefit.title}</h3>
-                  <p>{benefit.description}</p>
+                  <h3>{tr(index === 0 ? "marketplace.communityTitle" : index === 1 ? "marketplace.permissionsTitle" : "marketplace.installCardTitle")}</h3>
+                  <p>{tr(index === 0 ? "marketplace.communityDesc" : index === 1 ? "marketplace.permissionCardDesc" : "marketplace.installDescription")}</p>
                 </article>
               ))}
             </div>
@@ -337,18 +340,18 @@ export default function MarketplacePage() {
 
           <section className="marketplace-share" aria-labelledby="share-bot-heading">
             <div>
-              <h2 id="share-bot-heading">Share your bot<br />with the marketplace</h2>
+              <h2 id="share-bot-heading">{tr("marketplace.shareTitle")}</h2>
             </div>
             <button type="button" className="btn-primary marketplace-share-cta" onClick={openPublish}>
-              Publish your bot
+              {tr("marketplace.publishBot")}
               <AnimatedActionIcon icon={ArrowUpRightIcon} size={16} aria-hidden="true" />
             </button>
           </section>
-          <aside className="marketplace-share-privacy" aria-label="Privacy when sharing a bot">
+          <aside className="marketplace-share-privacy" aria-label={tr("share.codePrivacy")}>
             <AnimatedActionIcon icon={ShieldCheckIcon} className="marketplace-share-privacy-icon" size={17} aria-hidden="true" />
-            <p>Bot instructions are shared. Chat history isn’t. Check the instructions for private details.</p>
+            <p>{tr("marketplace.sharePrivacy")}</p>
             <button ref={learnMoreButtonRef} className="text-action marketplace-share-privacy-learn-more" type="button" onClick={() => { closeBot(); setLearnMoreOpen(true); }}>
-              Learn more
+              {t(locale, "chat.learnMore")}
               <AnimatedActionIcon icon={ArrowRightIcon} size={15} aria-hidden="true" />
             </button>
           </aside>
@@ -357,11 +360,11 @@ export default function MarketplacePage() {
             <section className="marketplace-team" aria-labelledby="gitbot-team-heading">
               <div className="marketplace-section-heading">
                 <div>
-                  <h2 id="gitbot-team-heading">From the Gamagitos team</h2>
+                  <h2 id="gitbot-team-heading">{tr("marketplace.fromTeam")}</h2>
                 </div>
               </div>
               <div className="popular-bot-grid">
-                {team.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} />)}
+                {team.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} locale={locale} />)}
               </div>
             </section>
           )}
@@ -370,8 +373,8 @@ export default function MarketplacePage() {
             <section className="marketplace-all" aria-labelledby="all-bots-heading" aria-busy={showSkeleton}>
               <div className="marketplace-section-heading">
                 <div>
-                  <h2 id="all-bots-heading">All bots</h2>
-                  <p>{load.status === "ready" ? `${load.bots.length} Gamagitos in the library.` : "Everything in the library."}</p>
+                  <h2 id="all-bots-heading">{tr("marketplace.allBots")}</h2>
+                  <p>{load.status === "ready" ? `${load.bots.length} ${tr("marketplace.inLibrary")}` : tr("marketplace.everythingLibrary")}</p>
                 </div>
               </div>
               <div className="marketplace-toolbar">
@@ -379,16 +382,16 @@ export default function MarketplacePage() {
                   <AnimatedActionIcon icon={SearchIcon} size={16} aria-hidden="true" />
                   <input
                     type="search"
-                    placeholder="Search bots"
-                    aria-label="Search bots"
+                    placeholder={tr("marketplace.searchBots")}
+                    aria-label={tr("marketplace.searchBots")}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     disabled={showSkeleton}
                   />
                 </label>
                 {categories.length > 1 && (
-                  <div className="marketplace-chips" role="group" aria-label="Filter by category">
-                    <button type="button" className="marketplace-chip" aria-pressed={category === null} onClick={() => setCategory(null)}>All</button>
+                  <div className="marketplace-chips" role="group" aria-label={tr("marketplace.filterCategory")}>
+                    <button type="button" className="marketplace-chip" aria-pressed={category === null} onClick={() => setCategory(null)}>{tr("marketplace.all")}</button>
                     {categories.map(([name, count]) => (
                       <button key={name} type="button" className="marketplace-chip" aria-pressed={category === name} onClick={() => setCategory(category === name ? null : name)}>
                         {name}<span className="marketplace-chip-count">{count}</span>
@@ -399,11 +402,11 @@ export default function MarketplacePage() {
               </div>
               {showSkeleton ? <SkeletonCards /> : filtered.length ? (
                 <div className="popular-bot-grid">
-                  {filtered.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} />)}
+                  {filtered.map((bot) => <BotCard key={bot.slug} bot={bot} onOpen={openBot} locale={locale} />)}
                 </div>
               ) : (
                 <p className="marketplace-empty" role="status">
-                  {load.bots.length === 0 ? "No bots in the library yet. Be the first to publish one." : "No bots match. Try another word or clear the filter."}
+                  {load.bots.length === 0 ? tr("marketplace.emptyFirst") : tr("marketplace.emptySearch")}
                 </p>
               )}
             </section>

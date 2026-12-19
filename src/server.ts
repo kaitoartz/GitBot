@@ -507,10 +507,10 @@ export async function handleRequest(
         }
         store.status = "running";
         notifyPermissionsChanged();
-        store.events = [];
-        store.seq = 0;
-        if (model) store.model = model;
-        // Per message: omitting the variant means the model default, never
+         store.events = [];
+         store.seq = 0;
+         store.model = model;
+         // Per message: omitting the variant means the model default, never
         // "keep the previous level".
         store.variant = variant;
         if (mode) store.mode = mode;

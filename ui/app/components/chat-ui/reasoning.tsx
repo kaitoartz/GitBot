@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { t, useLocale } from "../../lib/locale";
 import ActivityShimmer from "./activity-shimmer";
 
 export interface ReasoningProps {
@@ -91,11 +92,12 @@ function Variant({
   title?: string;
   children?: ReactNode;
 }) {
+  const locale = useLocale();
   const ctx = useContext(ReasoningCtx);
   const v = variantProp !== undefined ? variantProp : ctx.variant;
   return (
     <span data-slot="reasoning-variant" className={className} title={title}>
-      {children ?? (v ? `Thinking ${v}` : "Thinking auto")}
+      {children ?? (v ? `${t(locale, "chat.thinking")} ${v}` : t(locale, "chat.thinkingAuto"))}
     </span>
   );
 }
@@ -130,13 +132,14 @@ function Content({
   reasoningText?: string;
   children?: ReactNode;
 }) {
+  const locale = useLocale();
   const ctx = useContext(ReasoningCtx);
   const text = textProp !== undefined ? textProp : ctx.reasoningText;
   return (
     <div data-slot="reasoning-content">
       {children ?? (
         <>
-          {ctx.streaming && <ActivityShimmer label={ctx.activity ?? "Thinking."} />}
+          {ctx.streaming && <ActivityShimmer label={ctx.activity ?? `${t(locale, "chat.thinking")}.`} />}
           {text ? <div data-slot="reasoning-text">{text}</div> : null}
         </>
       )}

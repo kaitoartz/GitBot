@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import BotForm from "./bot-form";
-import { CreateBotWithAgentModal, ImportModal } from "./share-modals";
+import dynamic from "next/dynamic";
+import { t, useLocale } from "../lib/locale";
 import { useToast } from "./toast";
 import { LogoMark } from "./logo";
 import Link from "./page-link";
@@ -14,33 +14,29 @@ import {
   type CompanionAnswer,
 } from "../lib/companion-experiment";
 
-const SLIDES = [
-  {
-    title: "Your AI, your job",
-    body: "A bot is an AI with a system prompt and a job you write, running on your own Claude or Codex plan.",
-    image: "/onboarding/slide-1-ai-job.webp",
-  },
-  {
-    title: "One code to share",
-    body: "Send any bot to a friend with a single code. It carries prompts and setup steps — never keys, logins, or history.",
-    image: "/onboarding/slide-2-one-code.webp",
-  },
-  {
-    title: "A marketplace",
-    body: "A public shelf of bots you can browse, inspect, and add to your workspace.",
-    image: "/onboarding/slide-3-marketplace.webp",
-  },
-  {
-    title: "Get listed",
-    body: "The marketplace is a repo, one folder per bot. A PR gets you listed.",
-    image: "/onboarding/slide-4-get-listed.webp",
-  },
-];
+const BotForm = dynamic(() => import("./bot-form"), { ssr: false });
+const CreateBotWithAgentModal = dynamic(
+  () => import("./share-modals").then((mod) => mod.CreateBotWithAgentModal),
+  { ssr: false },
+);
+const ImportModal = dynamic(
+  () => import("./share-modals").then((mod) => mod.ImportModal),
+  { ssr: false },
+);
+
+const SLIDE_IMAGES = ["/onboarding/slide-1-ai-job.webp", "/onboarding/slide-2-one-code.webp", "/onboarding/slide-3-marketplace.webp", "/onboarding/slide-4-get-listed.webp"];
+const SLIDE_KEYS = [
+  ["onboarding.slideJobTitle", "onboarding.slideJobBody"],
+  ["onboarding.slideShareTitle", "onboarding.slideShareBody"],
+  ["onboarding.slideMarketplaceTitle", "onboarding.slideMarketplaceBody"],
+  ["onboarding.slideListedTitle", "onboarding.slideListedBody"],
+] as const;
 
 // First-run flow: hero (mark, intro, explainer carousel, three actions)
 // crossfading to the real bot studio. Creating or importing calls onDone
 // (the host reloads bots and carries on); the flow itself never navigates.
 export default function OnboardingFlow({ onDone, active = true }: { onDone: () => void; active?: boolean }) {
+  const locale = useLocale();
   const [studio, setStudio] = useState(false);
   const [importing, setImporting] = useState(false);
   const [agentCreating, setAgentCreating] = useState(false);
@@ -76,48 +72,48 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
       <div className="ob-stack" ref={bodyRef}>
           <div className={studio ? "ob-pane ob-hero ob-hide" : "ob-pane ob-hero"}>
             <div className="ob-pane-inner">
-          <main className="onboarding" aria-label="Welcome to Gamagitos">
+          <main className="onboarding" aria-label={t(locale, "onboarding.welcomeAria")}>
             <LogoMark height={156} />
             <div className="onboarding-intro">
-              <h1>Welcome to Gamagitos</h1>
-              <p>Turn any job into a bot that runs on your machine.</p>
+              <h1>{t(locale, "onboarding.welcome")}</h1>
+              <p>{t(locale, "onboarding.tagline")}</p>
             </div>
             <div
               className="onboarding-panel"
               aria-roledescription="carousel"
-              aria-label="What Gamagitos is"
+              aria-label={t(locale, "onboarding.whatIs")}
             >
               <div
                 className="onboarding-track"
                 style={{ transform: `translateX(-${slide * 100}%)` }}
               >
-                {SLIDES.map((s, i) => (
+                {SLIDE_KEYS.map(([titleKey, bodyKey], i) => (
                   <section
-                    key={s.title}
+                    key={titleKey}
                     className="onboarding-slide"
                     aria-roledescription="slide"
-                    aria-label={`${i + 1} of ${SLIDES.length}`}
+                    aria-label={`${i + 1} ${t(locale, "onboarding.slideOne")} ${SLIDE_KEYS.length}`}
                     aria-hidden={i !== slide}
                   >
                     <div className="onboarding-ph" aria-hidden="true">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.image} alt="" loading={i === 0 ? "eager" : "lazy"} />
+                      <img src={SLIDE_IMAGES[i]} alt="" loading={i === 0 ? "eager" : "lazy"} />
                     </div>
                     <div>
-                      <h2>{s.title}</h2>
-                      <p>{s.body}</p>
+                      <h2>{t(locale, titleKey)}</h2>
+                      <p>{t(locale, bodyKey)}</p>
                     </div>
                   </section>
                 ))}
               </div>
             </div>
-            <div className="onboarding-dots" aria-label="Choose slide">
-              {SLIDES.map((s, i) => (
+            <div className="onboarding-dots" aria-label={t(locale, "onboarding.chooseSlide")}>
+              {SLIDE_KEYS.map(([titleKey], i) => (
                 <button
-                  key={s.title}
+                  key={titleKey}
                   type="button"
                   className={i === slide ? "dot active" : "dot"}
-                  aria-label={`Go to slide ${i + 1}: ${s.title}`}
+                  aria-label={`${t(locale, "onboarding.goToSlide")} ${i + 1}: ${t(locale, titleKey)}`}
                   aria-current={i === slide || undefined}
                   onClick={() => setSlide(i)}
                 />
@@ -137,7 +133,7 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                 }}
               >
                 <p id="companion-survey-question">
-                  Would you use a compact docked chat view for quick 1:1 threads?
+                  {t(locale, "onboarding.surveyQuestion")}
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {(["yes", "no", "maybe"] as const).map((answer) => (
@@ -147,13 +143,13 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                       className="btn-secondary"
                       onClick={() => answerCompanion(answer)}
                     >
-                      {answer[0].toUpperCase() + answer.slice(1)}
+                      {t(locale, `onboarding.${answer}` as "onboarding.yes" | "onboarding.no" | "onboarding.maybe")}
                     </button>
                   ))}
                 </div>
               </section>
             ) : companionThanks ? (
-              <p role="status">Thanks for sharing your feedback.</p>
+              <p role="status">{t(locale, "onboarding.thanks")}</p>
             ) : null}
             <div className="onboarding-acts">
               <button
@@ -161,20 +157,20 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                 className="btn-primary"
                 onClick={goStudio}
               >
-                Create manually
+                {t(locale, "onboarding.createManually")}
               </button>
               <button type="button" className="btn-secondary" onClick={() => setAgentCreating(true)}>
-                Create with an agent
+                {t(locale, "onboarding.createWithAgent")}
               </button>
               <div className="onboarding-acts-row">
-                <Link href="/marketplace" className="btn-secondary">Start from marketplace</Link>
+                <Link href="/marketplace" className="btn-secondary">{t(locale, "onboarding.startMarketplace")}</Link>
                 <button
                   type="button"
                   className="btn-secondary"
                   onClick={() => setImporting(true)}
                   disabled={bootstrapping}
                 >
-                  Import bot
+                  {t(locale, "onboarding.importBot")}
                 </button>
                 <button
                   type="button"
@@ -185,11 +181,11 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                     try {
                       const res = await fetch("/bootstrap", { method: "POST" });
                       const data = await res.json().catch(() => ({}));
-                      if (!res.ok) throw new Error(data?.error || "Bootstrap failed");
-                      toast("Team bootstrapped");
+                      if (!res.ok) throw new Error(data?.error || t(locale, "onboarding.bootstrapFailed"));
+                      toast(t(locale, "onboarding.teamBootstrapped"));
                       onDone();
                     } catch (err: any) {
-                      toast(err?.message ?? "Bootstrap failed");
+                      toast(err?.message ?? t(locale, "onboarding.bootstrapFailed"));
                     } finally {
                       setBootstrapping(false);
                     }
@@ -209,10 +205,10 @@ export default function OnboardingFlow({ onDone, active = true }: { onDone: () =
                           animation: "spin 0.8s linear infinite",
                         }}
                       />
-                      Bootstrapping…
+                      {t(locale, "onboarding.bootstrapping")}
                     </span>
                   ) : (
-                    "Bootstrap team"
+                    t(locale, "onboarding.bootstrapTeam")
                   )}
                 </button>
               </div>

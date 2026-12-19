@@ -5,6 +5,7 @@ import { CheckIcon } from "@animateicons/react/lucide/check-icon";
 import { DownloadIcon } from "@animateicons/react/lucide/download-icon";
 
 import { useEffect, useState } from "react";
+import { t, useLocale } from "../lib/locale";
 
 type InstallState = "idle" | "installing" | "completing" | "installed";
 
@@ -13,6 +14,7 @@ export default function MarketplaceInstallButton({ state, timing, onInstall }: {
   timing?: { startedAt: number; duration: number };
   onInstall: () => void;
 }) {
+  const locale = useLocale();
   const [progress, setProgress] = useState(0);
   const startedAt = timing?.startedAt;
   const duration = timing?.duration;
@@ -31,8 +33,8 @@ export default function MarketplaceInstallButton({ state, timing, onInstall }: {
   return (
     <button type="button" className="bot-details-install" data-state={state}
       onClick={onInstall} disabled={state !== "idle"} aria-busy={busy}
-      aria-label={busy ? "Installing bot" : state === "installed" ? "Installed" : "Install bot"}>
-      <span className="install-button-label install-button-idle" aria-hidden="true"><AnimatedActionIcon icon={DownloadIcon} size={16} />Install bot</span>
+      aria-label={busy ? t(locale, "marketplace.installing") : state === "installed" ? t(locale, "marketplace.installed") : t(locale, "marketplace.installBot")}>
+      <span className="install-button-label install-button-idle" aria-hidden="true"><AnimatedActionIcon icon={DownloadIcon} size={16} />{t(locale, "marketplace.installBot")}</span>
       <span className="install-button-progress" aria-hidden="true">
         <svg viewBox="0 0 40 40" fill="none">
           <circle className="install-ring-track" cx="20" cy="20" r="17" strokeWidth="2" />
@@ -40,7 +42,7 @@ export default function MarketplaceInstallButton({ state, timing, onInstall }: {
         </svg>
         <span className="install-progress-center" />
       </span>
-      <span className="install-button-label install-button-done" aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />Installed</span>
+      <span className="install-button-label install-button-done" aria-hidden="true"><AnimatedActionIcon icon={CheckIcon} size={16} />{t(locale, "marketplace.installed")}</span>
     </button>
   );
 }

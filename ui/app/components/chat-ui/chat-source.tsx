@@ -13,6 +13,7 @@ import {
 } from "react";
 import { IconChevronDown, IconFile } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { t, useLocale } from "../../lib/locale";
 
 /* ─── helpers ───────────────────────────────────────────────────────────── */
 
@@ -302,6 +303,7 @@ function ChatSourcesRoot({
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
 }) {
+  const locale = useLocale();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isControlled = openProp !== undefined;
   const open = isControlled ? openProp : internalOpen;
@@ -345,6 +347,7 @@ function ChatSourcesTrigger({
   className,
   ...rest
 }: ComponentProps<"button"> & { children?: ReactNode }) {
+  const locale = useLocale();
   const { open, toggle, disabled, triggerId, contentId } = useChatSourcesCtx();
   return (
     <Button
@@ -353,12 +356,13 @@ function ChatSourcesTrigger({
       data-slot="chat-sources-trigger"
       aria-expanded={open}
       aria-controls={contentId}
+      aria-label={open ? t(locale, "chatSources.collapse") : t(locale, "chatSources.expand")}
       disabled={disabled}
       onClick={toggle}
       className={className}
       {...rest}
     >
-      {children}
+      {children ?? t(locale, "chatSources.label")}
       <IconChevronDown
         data-slot="chat-sources-chevron"
         size={12}

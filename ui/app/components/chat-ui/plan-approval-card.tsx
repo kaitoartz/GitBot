@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { IconCircleCheck, IconShieldCheck } from "@tabler/icons-react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 
 
@@ -22,6 +23,7 @@ export default function PlanApprovalCard({
   onApproveAll?: () => void;
   onView?: () => void;
 }) {
+  const locale = useLocale();
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
       if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") {
@@ -60,24 +62,24 @@ export default function PlanApprovalCard({
         <div className="gb-plan-actions">
           {onView ? (
             <Button type="button" className="gb-plan-btn" onClick={onView}>
-              View
+              {t(locale, "chat.view")}
             </Button>
           ) : null}
           <Button
             type="button"
             className="gb-plan-btn gb-plan-btn--deny"
             onClick={onDeny}
-          >
-            No aprobar
-          </Button>
+            >
+              {t(locale, "chat.deny")}
+            </Button>
           {onApproveAll ? (
             <Button
               type="button"
               className="gb-plan-btn"
               onClick={onApproveAll}
-              title="Aprobar y activar modo YOLO (no volver a pedir permiso)"
+              title={t(locale, "chat.approveAllTitle")}
             >
-              Aprobar todo (YOLO)
+              {t(locale, "chat.approveAll")}
             </Button>
           ) : null}
         </div>
@@ -85,9 +87,9 @@ export default function PlanApprovalCard({
           type="button"
           className="gb-plan-btn gb-plan-btn--approve"
           onClick={onApprove}
-          title="Aprobar (Ctrl+Enter)"
+          title={t(locale, "chat.approveTitle")}
         >
-          Aprobar
+          {t(locale, "chat.approve")}
           <kbd>Ctrl+Enter</kbd>
         </Button>
       </div>

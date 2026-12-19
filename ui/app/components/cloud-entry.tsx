@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconBrandGithub, IconLock, IconLockOpen, IconSearch } from "@tabler/icons-react";
 import Logo, { LogoMark } from "./logo";
+import { t, useLocale } from "../lib/locale";
 import {
   ApiError,
   getAuthMe,
@@ -21,6 +22,7 @@ export function useCloudWorkspace() {
 }
 
 export default function CloudEntry({ children }: { children: ReactNode }) {
+  const locale = useLocale();
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -41,8 +43,8 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
       if (!alive) return;
       setAuth(result);
       const authError = new URLSearchParams(window.location.search).get("auth_error");
-      if (authError === "forbidden") setAuthError("Contact your administrator");
-      else if (authError) setAuthError("Sign in could not be completed. Please try again.");
+      if (authError === "forbidden") setAuthError(t(locale, "cloud.contactAdmin"));
+      else if (authError) setAuthError(t(locale, "cloud.signInFailed"));
       if (result.cloudMode && result.authenticated) {
         try {
           const saved = localStorage.getItem(ACTIVE_REPO_KEY);
@@ -62,7 +64,7 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
       if (!alive) return;
       if (error instanceof ApiError && error.status === 403) {
         setAuth({ cloudMode: true, authenticated: false });
-        setAuthError("Contact your administrator");
+        setAuthError(t(locale, "cloud.contactAdmin"));
       } else {
         setAuth({ cloudMode: false, authenticated: false });
       }
@@ -81,7 +83,7 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
         if (request === loadId.current) setRepos(next);
       }).catch((error: unknown) => {
         if (request !== loadId.current) return;
-        setRepoError(error instanceof Error ? error.message : "Could not load repositories");
+        setRepoError(error instanceof Error ? error.message : t(locale, "cloud.loadReposFailed"));
       }).finally(() => {
         if (request === loadId.current) setReposLoading(false);
       });
@@ -124,13 +126,13 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
       setPickerOpen(false);
       setQuery("");
     } catch (error) {
-      setRepoError(error instanceof Error ? error.message : "Could not open repository");
+      setRepoError(error instanceof Error ? error.message : t(locale, "cloud.openRepoFailed"));
     } finally {
       setOpening(null);
     }
   }
 
-  if (!auth) return <div className="cloud-loading" role="status" aria-label="Loading Gamagitos" />;
+  if (!auth) return <div className="cloud-loading" role="status" aria-label={t(locale, "cloud.loading")} />;
   if (!auth.cloudMode) return <>{children}</>;
 
   if (!auth.authenticated) {
@@ -138,15 +140,15 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
       <main className="cloud-gate">
         <section className="cloud-signin" aria-labelledby="cloud-title">
           <LogoMark height={78} />
-          <p className="cloud-eyebrow">Gamagitos Cloud</p>
-          <h1 id="cloud-title">Welcome back, developer.</h1>
-          <p className="cloud-copy">Log in to access your cloud workspace.</p>
+          <p className="cloud-eyebrow">{t(locale, "cloud.eyebrow")}</p>
+          <h1 id="cloud-title">{t(locale, "cloud.welcome")}</h1>
+          <p className="cloud-copy">{t(locale, "cloud.loginDesc")}</p>
           {authError && <p className="cloud-error" role="alert">{authError}</p>}
-          <button className="cloud-github-button" type="button" onClick={signIn} disabled={authLoading} aria-label="Sign in to Gamagitos Cloud with GitHub">
+          <button className="cloud-github-button" type="button" onClick={signIn} disabled={authLoading} aria-label={t(locale, "cloud.signInAria")}>
             {authLoading ? <span className="cloud-spinner" aria-hidden="true" /> : <IconBrandGithub size={19} aria-hidden="true" />}
-            {authLoading ? "Connecting…" : "Sign in with GitHub"}
+            {authLoading ? t(locale, "cloud.connecting") : t(locale, "cloud.signInGithub")}
           </button>
-          <p className="cloud-signin-foot">Secure access to your repositories</p>
+          <p className="cloud-signin-foot">{t(locale, "cloud.secureRepos")}</p>
         </section>
       </main>
     );
@@ -156,35 +158,35 @@ export default function CloudEntry({ children }: { children: ReactNode }) {
     return (
       <main className="cloud-gate cloud-repos-page">
         <section className="cloud-repos" aria-labelledby="repo-title">
-          <header className="cloud-repos-brand"><Logo height={27} /><span>Cloud workspace</span></header>
+          <header className="cloud-repos-brand"><Logo height={27} /><span>{t(locale, "cloud.workspace")}</span></header>
           <div className="cloud-repos-heading">
-            <p className="cloud-eyebrow">YOUR WORKSPACE</p>
-            <h1 id="repo-title">Choose a repository</h1>
-            <p className="cloud-copy">Open a project to start working with your bots.</p>
+            <p className="cloud-eyebrow">{t(locale, "cloud.yourWorkspace")}</p>
+            <h1 id="repo-title">{t(locale, "cloud.chooseRepo")}</h1>
+            <p className="cloud-copy">{t(locale, "cloud.openProject")}</p>
           </div>
           <label className="cloud-search">
             <IconSearch size={18} aria-hidden="true" />
-            <span className="sr-only">Search repositories</span>
-            <input ref={searchRef} type="search" name="repositories" autoComplete="off" placeholder="Search repositories…" value={query} onChange={(event) => setQuery(event.target.value)} aria-controls="cloud-repo-list" />
+            <span className="sr-only">{t(locale, "cloud.searchRepos")}</span>
+            <input ref={searchRef} type="search" name="repositories" autoComplete="off" placeholder={`${t(locale, "cloud.searchRepos")}…`} value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t(locale, "cloud.searchRepos")} aria-controls="cloud-repo-list" />
           </label>
-          {repoError && <div className="cloud-error" role="alert">{repoError} <button type="button" onClick={() => { setQuery(""); setPickerOpen(false); requestAnimationFrame(() => setPickerOpen(true)); }}>Try again</button></div>}
+          {repoError && <div className="cloud-error" role="alert">{repoError} <button type="button" onClick={() => { setQuery(""); setPickerOpen(false); requestAnimationFrame(() => setPickerOpen(true)); }}>{t(locale, "cloud.tryAgain")}</button></div>}
           <div className="cloud-repo-list" id="cloud-repo-list" role="list" aria-live="polite" aria-busy={reposLoading}>
             {reposLoading ? Array.from({ length: 4 }, (_, index) => <div className="cloud-repo-skeleton" key={index} aria-hidden="true" />) : repos.length === 0 ? (
-              <p className="cloud-empty">No repositories found under your GitHub account.</p>
+              <p className="cloud-empty">{t(locale, "cloud.noRepos")}</p>
             ) : repos.map((item) => (
               <article className="cloud-repo-row" key={item.fullName} role="listitem">
                 <div className="cloud-repo-icon" aria-hidden="true"><IconBrandGithub size={19} /></div>
                 <div className="cloud-repo-copy">
                   <strong title={item.fullName}>{item.fullName}</strong>
-                  <span>{item.private ? <><IconLock size={13} aria-hidden="true" /> Private</> : <><IconLockOpen size={13} aria-hidden="true" /> Public</>}<i aria-hidden="true">·</i>{item.defaultBranch}</span>
+                  <span>{item.private ? <><IconLock size={13} aria-hidden="true" /> {t(locale, "cloud.private")}</> : <><IconLockOpen size={13} aria-hidden="true" /> {t(locale, "cloud.public")}</>}<i aria-hidden="true">·</i>{item.defaultBranch}</span>
                 </div>
-                <button type="button" className="cloud-open-button" onClick={() => chooseRepo(item)} disabled={opening !== null} aria-label={`${item.cloned ? "Sync" : "Open"} ${item.fullName}`}>
-                  {opening === item.fullName ? <><span className="cloud-spinner" aria-hidden="true" />{item.cloned ? "Opening…" : "Cloning…"}</> : item.cloned ? "Sync" : "Open"}
+                <button type="button" className="cloud-open-button" onClick={() => chooseRepo(item)} disabled={opening !== null} aria-label={`${item.cloned ? t(locale, "cloud.sync") : t(locale, "cloud.open")} ${item.fullName}`}>
+                  {opening === item.fullName ? <><span className="cloud-spinner" aria-hidden="true" />{item.cloned ? t(locale, "cloud.opening") : t(locale, "cloud.cloning")}</> : item.cloned ? t(locale, "cloud.sync") : t(locale, "cloud.open")}
                 </button>
               </article>
             ))}
           </div>
-          <footer className="cloud-repos-footer"><span>Signed in as <strong>@{auth.user?.login}</strong></span><button type="button" onClick={() => void logout().catch((error: unknown) => setRepoError(error instanceof Error ? error.message : "Could not sign out"))}>Sign out</button></footer>
+          <footer className="cloud-repos-footer"><span>{t(locale, "cloud.signedInAs")} <strong>@{auth.user?.login}</strong></span><button type="button" onClick={() => void logout().catch((error: unknown) => setRepoError(error instanceof Error ? error.message : t(locale, "cloud.signOutFailed")))}>{t(locale, "cloud.signOut")}</button></footer>
         </section>
       </main>
     );

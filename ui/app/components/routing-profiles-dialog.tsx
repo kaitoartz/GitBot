@@ -11,6 +11,7 @@ import {
   type CatalogBreakdown,
   type RoutingGroup,
 } from "../lib/api";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 // One-click curation: "all models" (rg_todos) is a safety net, not a good
 // failover group — 330 ids from every gateway lane. A profile is the same
@@ -24,6 +25,8 @@ export default function RoutingProfilesDialog({
   onClose: () => void;
   onCreated: (groups: RoutingGroup[]) => void;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const [provider, setProvider] = useState("magpie");
   const [breakdown, setBreakdown] = useState<CatalogBreakdown | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -126,40 +129,38 @@ export default function RoutingProfilesDialog({
       <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
         <DialogContent className="modal routing-modal" showCloseButton={false}>
         <DialogHeader className="modal-head">
-          <DialogTitle><IconStack2 size={18} /> Curated profiles</DialogTitle>
+      <DialogTitle><IconStack2 size={18} /> {tr("routing.profilesTitle")}</DialogTitle>
           <CloseButton disabled={busy} onClick={onClose} />
         </DialogHeader>
-        <DialogDescription className="sr-only">Create routing groups from catalog lanes and cost tiers.</DialogDescription>
+        <DialogDescription className="sr-only">{tr("routing.profilesDescription")}</DialogDescription>
 
         <p className="routing-dynamic-hint">
-          One dynamic group per gateway lane and cost tier, built from the live
-          catalog. Existing profiles with the same lane and tier are re-synced,
-          not duplicated — pressing this twice is safe.
+          {tr("routing.profilesIntro")}
         </p>
 
         <div className="routing-add-row">
-          <label className="routing-dynamic-mini">Provider</label>
+          <label className="routing-dynamic-mini">{tr("routing.provider")}</label>
           <input
             value={provider}
             onChange={(event) => setProvider(event.target.value)}
             placeholder="magpie"
-            aria-label="Catalog provider"
+            aria-label={tr("routing.catalogProvider")}
             disabled={busy}
           />
-          <label className="routing-dynamic-mini">Name prefix</label>
+          <label className="routing-dynamic-mini">{tr("routing.namePrefix")}</label>
           <input
             value={namePrefix}
             onChange={(event) => setNamePrefix(event.target.value)}
-            placeholder="optional, e.g. Magpie"
-            aria-label="Profile name prefix"
+            placeholder={tr("routing.namePrefixPlaceholder")}
+            aria-label={tr("routing.profileNamePrefix")}
             disabled={busy}
           />
         </div>
 
         <div className="field">
           <label>
-            Tiers
-            <span className="hint">free is the safe default</span>
+            {tr("routing.tiers")}
+            <span className="hint">{tr("routing.freeDefault")}</span>
           </label>
           <div className="routing-lane-chips">
             {(["free", "all"] as const).map((tier) => (
@@ -171,7 +172,7 @@ export default function RoutingProfilesDialog({
                 disabled={busy}
                 onClick={() => toggleTier(tier)}
               >
-                {tier === "free" ? "free only" : "all (free + paid)"}
+                {tier === "free" ? tr("routing.freeOnly") : tr("routing.allTiers")}
               </button>
             ))}
           </div>
@@ -179,13 +180,13 @@ export default function RoutingProfilesDialog({
 
         <div className="field">
           <label>
-            Gateway lanes
-            <span className="hint">{picked.length ? `${picked.length} picked` : "all lanes"}</span>
+            {tr("routing.gatewayLanes")}
+            <span className="hint">{picked.length ? `${picked.length} ${tr("routing.picked")}` : tr("routing.allLanes")}</span>
           </label>
           {loading ? (
-            <p className="routing-empty">Reading the catalog…</p>
+            <p className="routing-empty">{tr("routing.readingCatalog")}</p>
           ) : lanes.length === 0 ? (
-            <p className="routing-empty">No lanes in the catalog right now.</p>
+            <p className="routing-empty">{tr("routing.noLanes")}</p>
           ) : (
             <div className="routing-lane-chips">
               {lanes.map((lane) => {
@@ -201,7 +202,7 @@ export default function RoutingProfilesDialog({
                     onClick={() => toggleLane(lane.id)}
                   >
                     {lane.id}
-                    <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} free` : ""}</Badge>
+                    <Badge variant="secondary">{lane.total}{lane.free > 0 ? ` · ${lane.free} ${tr("routing.free")}` : ""}</Badge>
                   </button>
                 );
               })}
@@ -216,7 +217,7 @@ export default function RoutingProfilesDialog({
         <div className="acts">
           <div className="spacer" />
           <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>
-            Close
+            {tr("controls.close")}
           </button>
           <button
             type="button"
@@ -224,7 +225,7 @@ export default function RoutingProfilesDialog({
             disabled={busy || loading || planned === 0}
             onClick={create}
           >
-            {planned > 0 ? `Create ${planned} profile${planned === 1 ? "" : "s"}` : "Create profiles"}
+            {planned > 0 ? `${tr("routing.create")} ${planned} ${planned === 1 ? tr("routing.profile") : tr("routing.profiles")}` : tr("routing.createProfiles")}
           </button>
         </div>
         </DialogContent>

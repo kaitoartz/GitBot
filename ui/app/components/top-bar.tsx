@@ -85,10 +85,10 @@ export default function TopBar({
         {cloudUser && (
           <>
             {cloudRepoName && <span className="cloud-active-repo" title={cloudRepoName}>{cloudRepoName}</span>}
-            <Button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label="Change GitHub repository" title="Change repository">
+            <Button type="button" className="cloud-topbar-button" onClick={onChangeRepo} aria-label={tr("topbar.changeRepoAria")} title={tr("topbar.changeRepoTitle")}>
               <IconBrandGithub size={16} aria-hidden="true" /><span>{tr("shell.changeRepo")}</span>
             </Button>
-            <Button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`Sign out of GitHub account ${cloudUser.login}`} title="Sign out">
+            <Button type="button" className="cloud-topbar-button cloud-user-button" onClick={() => void onCloudLogout?.()} aria-label={`${tr("topbar.signOutAria")} ${cloudUser.login}`} title={tr("topbar.signOut")}>
               {cloudUser.avatarUrl ? <img src={cloudUser.avatarUrl} alt="" width={22} height={22} loading="lazy" /> : <span className="cloud-user-initial">{cloudUser.login.slice(0, 1).toUpperCase()}</span>}
               <span>@{cloudUser.login}</span><span className="cloud-signout-label">{tr("shell.logout")}</span>
             </Button>
@@ -187,7 +187,7 @@ function ListSwitcher({
         ref={buttonRef}
         type="button"
         data-slot="companion-switcher"
-        aria-label={`${label} switch`}
+        aria-label={`${label} ${tr("topbar.switch")}`}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={open ? listId : undefined}
@@ -197,8 +197,8 @@ function ListSwitcher({
       </Button>
       {open && (
         <>
-          <Button type="button" className="menu-scrim" aria-label="Close" tabIndex={-1} onClick={() => setOpen(false)} />
-          <div className="topbar-switcher-panel" data-slot="companion-switcher-menu" role="listbox" aria-label={`${label} list`} id={listId}>
+          <Button type="button" className="menu-scrim" aria-label={tr("topbar.close")} tabIndex={-1} onClick={() => setOpen(false)} />
+          <div className="topbar-switcher-panel" data-slot="companion-switcher-menu" role="listbox" aria-label={`${label} ${tr("topbar.list")}`} id={listId}>
             <Input
               ref={inputRef}
               value={query}

@@ -4,11 +4,14 @@ import AnimatedActionIcon from "./animated-action-icon";
 import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 
 import { useEffect, useRef, useState } from "react";
+import { t, useLocale } from "../lib/locale";
 
 // New-bot ghost button. The dashed frame is a measured SVG rect so the
 // 8px / 4px dashes follow the rounded corners exactly at any width
 // (a ResizeObserver keeps the viewBox 1:1 with the box).
 export default function NewBotButton({ onClick }: { onClick?: () => void }) {
+  const locale = useLocale();
+  const label = t(locale, "shell.createManually");
   const ref = useRef<HTMLButtonElement>(null);
   const [box, setBox] = useState({ w: 188, h: 50 });
 
@@ -27,7 +30,7 @@ export default function NewBotButton({ onClick }: { onClick?: () => void }) {
   }, []);
 
   return (
-    <button ref={ref} type="button" className="new-bot" onClick={onClick} aria-label="Create bot" data-tip="Create bot" title="Create bot">
+    <button ref={ref} type="button" className="new-bot" onClick={onClick} aria-label={label} data-tip={label} title={label}>
       <svg
         className="dash-frame"
         viewBox={`0 0 ${box.w} ${box.h}`}

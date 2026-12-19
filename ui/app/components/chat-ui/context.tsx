@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { t, useLocale } from "../../lib/locale";
 import { Button } from "@/components/ui/button";
 
 export interface UsageData {
@@ -158,6 +159,7 @@ function Root({
 }
 
 function Trigger({ children }: { children?: ReactNode }) {
+  const locale = useLocale();
   const { usage, sessionUsage } = useContext(ContextCtx);
   const ctxSource = sessionUsage?.context ? sessionUsage : usage;
   const pct = ctxSource?.context?.pct ?? null;
@@ -169,7 +171,7 @@ function Trigger({ children }: { children?: ReactNode }) {
     else if (pct >= 60) contextColor = "var(--amber)";
   }
   return (
-    <Button type="button" data-slot="context-trigger" aria-label="Context details">
+    <Button type="button" data-slot="context-trigger" aria-label={t(locale, "chat.contextDetails")}>
       {children ?? (
         <>
           <span style={{ color: pct !== null || used > 0 ? contextColor : undefined }}>
@@ -192,6 +194,7 @@ function Item({ kind, label, value }: { kind: string; label: string; value: stri
 }
 
 function Header({ children }: { children?: ReactNode }) {
+  const locale = useLocale();
   const { usage, sessionUsage } = useContext(ContextCtx);
   const ctxSource = sessionUsage?.context ? sessionUsage : usage;
   const pct = ctxSource?.context?.pct ?? null;
@@ -201,7 +204,7 @@ function Header({ children }: { children?: ReactNode }) {
     <div data-slot="context-header">
       {children ?? (
         <>
-          <span>{pct !== null ? `${Math.round(pct)}% usado` : "Contexto"}</span>
+          <span>{pct !== null ? `${Math.round(pct)}% ${t(locale, "chat.contextUsed").toLowerCase()}` : t(locale, "chat.context")}</span>
           <span>{formatTokens(used)}{limit !== null ? ` / ${formatTokens(limit)}` : ""}</span>
         </>
       )}
@@ -210,16 +213,18 @@ function Header({ children }: { children?: ReactNode }) {
 }
 
 function Footer({ children }: { children?: ReactNode }) {
+  const locale = useLocale();
   const { usage, sessionUsage } = useContext(ContextCtx);
   const total = (sessionUsage ?? usage)?.usage.cost ?? 0;
   return (
     <div data-slot="context-footer">
-      {children ?? <span>Total sesión: {formatCost(total)}</span>}
+      {children ?? <span>{t(locale, "chat.sessionTotal")}: {formatCost(total)}</span>}
     </div>
   );
 }
 
 function Content({ children }: { children?: ReactNode }) {
+  const locale = useLocale();
   const { usage, sessionUsage } = useContext(ContextCtx);
   const u = (sessionUsage ?? usage)?.usage;
   const ctx = sessionUsage?.context ?? usage?.context;
@@ -233,17 +238,17 @@ function Content({ children }: { children?: ReactNode }) {
           <>
             {u && (
               <>
-                <Item kind="input" label="Entrada" value={formatTokens(u.input)} />
-                <Item kind="output" label="Salida" value={formatTokens(u.output)} />
-                {u.reasoning > 0 && <Item kind="reasoning" label="Razonamiento" value={formatTokens(u.reasoning)} />}
-                {u.cacheRead > 0 && <Item kind="cacheRead" label="Caché leída" value={formatTokens(u.cacheRead)} />}
-                {u.cacheWrite > 0 && <Item kind="cacheWrite" label="Caché escrita" value={formatTokens(u.cacheWrite)} />}
-                <Item kind="costTurn" label="Costo turno" value={formatCost(turnCost)} />
-                <Item kind="costSession" label="Costo sesión" value={formatCost(sessionCost)} />
+                <Item kind="input" label={t(locale, "chat.tokenInput")} value={formatTokens(u.input)} />
+                <Item kind="output" label={t(locale, "chat.tokenOutput")} value={formatTokens(u.output)} />
+                {u.reasoning > 0 && <Item kind="reasoning" label={t(locale, "chat.tokenReasoning")} value={formatTokens(u.reasoning)} />}
+                {u.cacheRead > 0 && <Item kind="cacheRead" label={t(locale, "chat.cacheRead")} value={formatTokens(u.cacheRead)} />}
+                {u.cacheWrite > 0 && <Item kind="cacheWrite" label={t(locale, "chat.cacheWrite")} value={formatTokens(u.cacheWrite)} />}
+                <Item kind="costTurn" label={t(locale, "chat.costTurn")} value={formatCost(turnCost)} />
+                <Item kind="costSession" label={t(locale, "chat.costSession")} value={formatCost(sessionCost)} />
               </>
             )}
             {ctx && (
-              <Item kind="contextUsed" label="Contexto usado" value={`${formatTokens(ctx.used)}${ctx.limit ? ` / ${formatTokens(ctx.limit)}` : ""}`} />
+              <Item kind="contextUsed" label={t(locale, "chat.contextUsed")} value={`${formatTokens(ctx.used)}${ctx.limit ? ` / ${formatTokens(ctx.limit)}` : ""}`} />
             )}
           </>
         )}

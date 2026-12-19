@@ -3,11 +3,12 @@
 import AnimatedActionIcon from "./animated-action-icon";
 import { ChevronDownIcon } from "@animateicons/react/lucide/chevron-down-icon";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { t, useLocale } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 import { createPortal } from "react-dom";
 import { IconBolt } from "@tabler/icons-react";
-import DiffViewer from "./diff-viewer";
 import {
   extractChangedFiles,
   groupAllTools,
@@ -15,6 +16,8 @@ import {
   toolSummary,
   type ToolChip,
 } from "../lib/tool-ui";
+
+const DiffViewer = dynamic(() => import("./diff-viewer"), { ssr: false });
 
 // One activity row: 28px, tool icon that swaps to a chevron on hover
 // (or while open), medium label, and the key detail in an inline mono
@@ -95,6 +98,7 @@ export default function RunSummary({
   /** Repo the turn ran in — the diff viewer reads its working tree. */
   repoPath?: string;
 }) {
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   const [diffOpen, setDiffOpen] = useState(false);
@@ -108,11 +112,11 @@ export default function RunSummary({
     top?: number;
     bottom?: number;
   } | null>(null);
-  const groups = groupAllTools(tools);
-  const files = extractChangedFiles(tools);
-  const bits = [`${tools.length} tool call${tools.length === 1 ? "" : "s"}`];
+  const groups = useMemo(() => groupAllTools(tools), [tools]);
+  const files = useMemo(() => extractChangedFiles(tools), [tools]);
+  const bits = [`${tools.length} ${t(locale, tools.length === 1 ? "run.toolCall" : "run.toolCalls")}`];
   if (secs != null) bits.push(`${secs}s`);
-  const header = (stopped ? "Stopped · " : "") + bits.join(" · ");
+  const header = (stopped ? `${t(locale, "chat.stopped")} · ` : "") + bits.join(" · ");
 
   const related = (file: string) =>
     tools.filter(
@@ -167,7 +171,7 @@ export default function RunSummary({
           ))}
           {files.length > 0 && (
             <div className="file-chips">
-              <span className="file-label">Changed files</span>
+              <span className="file-label">{t(locale, "run.changedFiles")}</span>
               {files.map((f, i) => (
                 <span
                   key={f}
@@ -180,7 +184,7 @@ export default function RunSummary({
                     className="file-chip"
                     style={{ animationDelay: `${i * 80}ms` }}
                     aria-expanded={preview?.file === f}
-                    aria-label={`Diff de ${f}`}
+                    aria-label={`${t(locale, "run.diffFor")} ${f}`}
                     onFocus={openPreview(f)}
                     onBlur={closePreview(f)}
                     onClick={() => setDiffOpen(true)}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LaptopIcon, type LaptopIconHandle } from "@animateicons/react/lucide/laptop-icon";
+import { t, useLocale } from "../lib/locale";
 import { Button } from "@/components/ui/button";
 
 const DISMISS_KEY = "gitbot-desktop-notice-dismissed";
@@ -10,6 +11,7 @@ const DISMISS_KEY = "gitbot-desktop-notice-dismissed";
  *  It never locks the app: a tablet or phone on the same network is a
  *  supported way in (the README's "any device"), just not a polished one. */
 export default function DesktopNotice({ children }: { children: ReactNode }) {
+  const locale = useLocale();
   const contentRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const iconRef = useRef<LaptopIconHandle>(null);
@@ -92,10 +94,10 @@ export default function DesktopNotice({ children }: { children: ReactNode }) {
         <div className="desktop-notice" role="dialog" aria-modal="true" aria-labelledby="desktop-notice-title" aria-describedby="desktop-notice-copy">
           <div className="desktop-notice-inner">
             <LaptopIcon ref={iconRef} className="desktop-notice-icon" size={96} isAnimated={false} aria-hidden="true" />
-            <h1 id="desktop-notice-title" ref={headingRef} tabIndex={-1}>Some things need a little more room.</h1>
-            <p id="desktop-notice-copy">Gamagitos is designed for desktop. It works here too, but the panels are cramped — open it on a computer for the full experience.</p>
+            <h1 id="desktop-notice-title" ref={headingRef} tabIndex={-1}>{t(locale, "notice.title")}</h1>
+            <p id="desktop-notice-copy">{t(locale, "notice.copy")}</p>
             <Button type="button" className="btn-primary desktop-notice-continue" onClick={dismiss}>
-              Continue anyway
+              {t(locale, "notice.continue")}
             </Button>
           </div>
         </div>

@@ -518,6 +518,9 @@ export async function runAgent(store: SessionStore): Promise<void> {
     // model that spent its quota stays skipped until the ledger resets it.
     const startIndex = groupStartIndex(store);
     let target = resolveModelTarget(store.model, startIndex);
+    if (!isGroupRef(store.model)) {
+      store.routing = undefined;
+    }
     target = skipSpentModels(store, target);
     let modelParam = target ? { providerID: target.providerID, modelID: target.modelID } : undefined;
     let modelLabel = target?.model;
@@ -1132,6 +1135,13 @@ async function escalateRetry(
     const label = target?.model ?? store.activeModel ?? "The model";
     const stepped = tryFailover(store, target, kind, kind, message);
     if (!stepped.target || !store.turnRequest) {
+      store.selfAbortUntil = Date.now() + RECOVER_WINDOW_MS;
+      try {
+        const abortClient = await getClientForDir(store.repoPath, store.cloudUser);
+        if (store.sdkSessionId) {
+          await abortClient.session.abort({ path: { id: store.sdkSessionId } }).catch(() => {});
+        }
+      } catch {}
       // "Stuck" only names the symptom; if the group rotated through its
       // entries (or was a single one) the real conclusion is the group ran
       // out — the label a lone message like this was hiding.

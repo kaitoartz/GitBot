@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getModelCatalog, type CatalogModel } from "../lib/api";
+import { t, useLocale } from "../lib/locale";
 
 /**
  * Combobox for a single model reference. The provider's live catalog is the
@@ -25,6 +26,7 @@ export default function ModelCombobox({
   ariaLabel?: string;
   provider?: string;
 }) {
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogModel[] | null>(null);
   const [highlight, setHighlight] = useState(0);
@@ -131,13 +133,13 @@ export default function ModelCombobox({
         onKeyDown={onKeyDown}
       />
       {open && (
-        <div className="model-combobox-list" id={listId} role="listbox" aria-label="Model catalog">
+        <div className="model-combobox-list" id={listId} role="listbox" aria-label={t(locale, "model.catalog")}>
           {catalog === null && (
-            <div className="model-combobox-empty" role="status">Loading catalog…</div>
+            <div className="model-combobox-empty" role="status">{t(locale, "model.loadingCatalog")}</div>
           )}
           {catalog !== null && !filtered.length && (
             <div className="model-combobox-empty">
-              No catalog match — the typed reference is kept as is.
+              {t(locale, "model.noCatalogMatch")}
             </div>
           )}
           {filtered.map((m, i) => (
@@ -157,19 +159,19 @@ export default function ModelCombobox({
               onClick={() => pick(m.ref)}
               title={
                 m.known === false
-                  ? "The gateway serves this id but OpenCode's registry does not know it: turns fail with Model not found. Add it to opencode.json first."
+                  ? t(locale, "model.unknownExplanation")
                   : undefined
               }
             >
               <span className="model-combobox-id" title={m.id}>{m.id}</span>
               {m.known === false ? (
-                <span className="model-combobox-unusable" title="Not in OpenCode's registry">
-                  not in OpenCode
+                <span className="model-combobox-unusable" title={t(locale, "model.notInRegistry")}>
+                  {t(locale, "model.notInOpenCode")}
                 </span>
               ) : null}
               {m.image ? (
-                <span className="model-combobox-vision" title="Accepts image input">
-                  vision
+                <span className="model-combobox-vision" title={t(locale, "model.acceptsImages")}>
+                  {t(locale, "model.vision")}
                 </span>
               ) : null}
               {isFreeRef(m.ref) ? <span className="model-combobox-tier">free</span> : null}

@@ -6,6 +6,7 @@ import { EventEmitter } from "events";
 import qrcode from "qrcode-terminal";
 import { serveUiFile, uiAvailable, uiFileFor } from "./static-ui";
 import { listRepos, cloneRepo, createFolder, listDir, listAnyDir, readFile, getRepoDetails, browseDirs } from "./workspace";
+import { releaseUsage } from "./usage";
 
 // --- Transport abstractions ---
 // These interfaces cover the exact surface area that route handlers use.
@@ -474,12 +475,44 @@ export function createSession(
   return store;
 }
 
-export function scheduleCleanup(_store: SessionStore): void {
-  // Session cleanup disabled — sessions are kept in memory indefinitely
-  // if (store.cleanupTimer) clearTimeout(store.cleanupTimer);
-  // store.cleanupTimer = setTimeout(() => {
-  //   sessions.delete(store.gitbotId);
-  // }, 60 * 60 * 1000);
+// GIT-245: idle-session cleanup with a cap, for the 2c/4GB VM. Finished
+// sessions used to stay in memory until the process died (sessions + their
+// events + usage maps). Now: after a turn ends, the session is dropped
+// IDLE_TTL_MS later (a chat reattaches by thread; a new turn recreates the
+// store), and if the map still grows past SESSIONS_MAX the oldest finished
+// ones are evicted first. Running sessions are never touched.
+const IDLE_TTL_MS = Number(process.env.GITBOT_SESSION_IDLE_MS ?? 15 * 60_000);
+const SESSIONS_MAX = Number(process.env.GITBOT_SESSIONS_MAX ?? 200);
+
+function dropSession(store: SessionStore): void {
+  if (store.status === "running") return;
+  sessions.delete(store.gitbotId);
+  store.events.length = 0;
+  store.emitter.removeAllListeners();
+  releaseUsage(store.gitbotId);
+}
+
+export function scheduleCleanup(store: SessionStore): void {
+  if (store.cleanupTimer) clearTimeout(store.cleanupTimer);
+  const ttl = Number.isFinite(IDLE_TTL_MS) && IDLE_TTL_MS > 0 ? IDLE_TTL_MS : 0;
+  store.cleanupTimer = setTimeout(() => {
+    store.cleanupTimer = null;
+    dropSession(store);
+  }, ttl);
+  store.cleanupTimer.unref?.();
+
+  if (Number.isFinite(SESSIONS_MAX) && SESSIONS_MAX > 0 && sessions.size > SESSIONS_MAX) {
+    const finished = [...sessions.values()]
+      .filter((s) => s.status !== "running")
+      .sort((a, b) => (a.lastEventAt ?? 0) - (b.lastEventAt ?? 0));
+    let excess = sessions.size - SESSIONS_MAX;
+    for (const s of finished) {
+      if (excess <= 0) break;
+      if (s.cleanupTimer) clearTimeout(s.cleanupTimer);
+      dropSession(s);
+      excess -= 1;
+    }
+  }
 }
 
 export function emitEvent(store: SessionStore, type: string, data: Record<string, unknown>): void {

@@ -477,7 +477,7 @@ export function classifyError(
   // is overloaded" con modelos sanos en el grupo. Va antes del 401/403 porque
   // un gateway puede envolver la sobrecarga en un 403.
   if (
-    /provider is overloaded|overloaded|server is busy|temporarily unavailable|service unavailable|bad gateway|upstream (?:error|timeout|unavailable)|stream error|fetch failed|socket hang up|econnreset|etimedout|premature close|connection reset|terminated/.test(text)
+    /provider is overloaded|overloaded|server is busy|temporarily unavailable|service unavailable|bad gateway|upstream (?:error|timeout|unavailable)|stream error|fetch failed|socket hang up|econnreset|etimedout|premature close|connection reset|terminated|connectex|no connection could be made|econnrefused|connection refused|dial tcp|enotfound|ehostunreach/.test(text)
   ) {
     return "provider";
   }
@@ -539,7 +539,7 @@ function readError(err: unknown): { status?: number; message: string } {
   if (err == null) return { message: "" };
   if (typeof err === "string") return { message: err };
   const e = err as any;
-  const status =
+  let status =
     typeof e.status === "number"
       ? e.status
       : typeof e.statusCode === "number"
@@ -551,5 +551,17 @@ function readError(err: unknown): { status?: number; message: string } {
             : undefined;
   const message =
     e.data?.message || e.message || e.detail?.message || e.detail || e.name || "";
-  return { status, message: typeof message === "string" ? message : JSON.stringify(message) };
+  const msgStr = typeof message === "string" ? message : JSON.stringify(message);
+
+  if (status == null && msgStr) {
+    const match = msgStr.match(/(?:\bstatus\b|\bcode\b|[:\(])\s*(4\d\d|5\d\d)\b/i) || msgStr.match(/\b(4\d\d|5\d\d)\b/);
+    if (match) {
+      const parsed = parseInt(match[1], 10);
+      if (parsed >= 400 && parsed < 600) {
+        status = parsed;
+      }
+    }
+  }
+
+  return { status, message: msgStr };
 }

@@ -22,17 +22,12 @@ import MarketplaceAuthor from "./marketplace-author";
 import MarketplaceMascot from "./marketplace-mascot";
 import type { BotActivity } from "./bot-maker/registry";
 import type { Bot } from "../lib/gitbot";
+import { t, useLocale, type MessageKey } from "../lib/locale";
 
 const AGENT_LABELS: Record<MarketplaceAgent, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
-};
-
-const PERMISSION_COPY: Record<MarketplaceBotDetail["permissionMode"], { label: string; detail: string }> = {
-  "ask-permissions": { label: "Asks before each tool", detail: "You approve every command and file change." },
-  "auto-approve": { label: "Published as auto-approve", detail: "Installs as ask-before-each-tool. You can loosen it later in the bot's settings." },
-  plan: { label: "Plan only", detail: "Reads and thinks, but never edits files." },
 };
 
 /** What an installed copy carries. Published auto-approve is downgraded: a stranger's bot never starts with a free hand. */
@@ -50,6 +45,8 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
   open: boolean;
   onClose: () => void;
 }) {
+  const locale = useLocale();
+  const tr = (key: MessageKey) => t(locale, key);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<DetailState>({ status: "loading", detail: null });
@@ -81,7 +78,7 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
     setState({ status: "loading", detail: null });
     getMarketplaceBot(current)
       .then(({ bot: detail }) => { if (slug === current) setState({ status: "ready", detail }); })
-      .catch((error) => setState({ status: "error", detail: null, message: error instanceof Error ? error.message : "Could not load this bot" }));
+      .catch((error) => setState({ status: "error", detail: null, message: error instanceof Error ? error.message : tr("marketplace.loadBotError") }));
   }, [slug]);
 
   useEffect(() => {
@@ -145,7 +142,7 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
     try {
       const { agents } = await getAgents();
       if (!agents.includes(selected.agent)) {
-        throw new Error(`Install ${AGENT_LABELS[selected.agent]} to add this bot. It was written for that agent.`);
+        throw new Error(`${tr("marketplace.installAgentRequired")} ${AGENT_LABELS[selected.agent]} ${tr("marketplace.installAgentSuffix")}`);
       }
       const { bots } = await getBots();
       setSavedBots(bots);
@@ -179,7 +176,7 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
         delete next[key];
         return next;
       });
-      setInstallErrors((previous) => ({ ...previous, [key]: error instanceof Error ? error.message : "Could not install this bot. Please try again." }));
+      setInstallErrors((previous) => ({ ...previous, [key]: error instanceof Error ? error.message : tr("marketplace.installError") }));
     } finally {
       pendingInstalls.current.delete(key);
     }
@@ -198,7 +195,10 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
     }
   }
 
-  const permission = detail ? PERMISSION_COPY[detail.permissionMode] : null;
+  const permission = detail ? {
+    label: tr(detail.permissionMode === "ask-permissions" ? "marketplace.permissionAsk" : detail.permissionMode === "auto-approve" ? "marketplace.permissionAuto" : "marketplace.permissionPlan"),
+    detail: tr(detail.permissionMode === "ask-permissions" ? "marketplace.permissionAskDetails" : detail.permissionMode === "auto-approve" ? "marketplace.permissionAutoDetails" : "marketplace.permissionPlanDetails"),
+  } : null;
 
   return (
     <dialog ref={dialogRef} id="marketplace-bot-details" className={`bot-details${open ? " is-open" : ""}`}
@@ -215,7 +215,7 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
             <span className="bot-details-category">{bot.category}</span>
             <h2 id="bot-details-title">{bot.name}</h2>
             <p>{bot.description}</p>
-            <div className="bot-details-author"><MarketplaceAuthor name={bot.author.name} photo={bot.author.avatarUrl} verified={bot.verified} caption="Created by" /></div>
+            <div className="bot-details-author"><MarketplaceAuthor name={bot.author.name} photo={bot.author.avatarUrl} verified={bot.verified} caption={tr("marketplace.createdBy")} /></div>
             <div className="bot-details-install-area">
               <MarketplaceInstallButton
                 state={detail ? installState : "idle"}
@@ -229,11 +229,11 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
                         first time this bot is opened there, so the link does not
                         pre-select it. */}
                     <span>{detail.setupInstructions
-                      ? "Installed. Setup runs on your machine the first time you open this bot. "
-                      : "Installed. "}</span>
-                    <Link href="/">Open workspace →</Link>
+                      ? tr("marketplace.installedSetup")
+                      : tr("marketplace.installedSimple")}</span>
+                    <Link href="/">{tr("marketplace.openWorkspace")}</Link>
                   </>
-                ) : "Installing…"}
+                ) : tr("marketplace.installingStatus")}
               </div>}
               {installErrors[bot.slug] && <p className="bot-details-install-error" role="alert">{installErrors[bot.slug]}</p>}
             </div>
@@ -241,11 +241,11 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
 
           {state.status === "error" && (
             <section className="bot-details-section bot-details-load-error" role="alert">
-              <h3>Couldn’t load this bot</h3>
+              <h3>{tr("marketplace.loadBotError")}</h3>
               <p>{state.message}</p>
               <button type="button" className="btn-secondary btn-compact" onClick={loadDetail}>
                 <AnimatedActionIcon icon={RefreshCwIcon} size={15} aria-hidden="true" />
-                Try again
+                {tr("marketplace.tryAgain")}
               </button>
             </section>
           )}
@@ -260,23 +260,23 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
           )}
 
           {detail && permission && <>
-            <section className="bot-details-section"><h3>About this bot</h3><p>{detail.about}</p></section>
-            <section className="bot-details-section"><h3>What it can help with</h3><ul>{detail.features.map((feature) => <li key={feature}><AnimatedActionIcon icon={CheckIcon} size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul></section>
+            <section className="bot-details-section"><h3>{tr("marketplace.aboutBot")}</h3><p>{detail.about}</p></section>
+            <section className="bot-details-section"><h3>{tr("marketplace.canHelp")}</h3><ul>{detail.features.map((feature) => <li key={feature}><AnimatedActionIcon icon={CheckIcon} size={16} aria-hidden="true" /><span>{feature}</span></li>)}</ul></section>
 
             <section className="bot-details-section bot-details-facts" aria-labelledby="bot-facts-heading">
-              <h3 id="bot-facts-heading">How it runs</h3>
+              <h3 id="bot-facts-heading">{tr("marketplace.howRuns")}</h3>
               <dl>
-                <div><dt>Agent</dt><dd>{AGENT_LABELS[detail.agent]}{detail.model ? <small>{detail.model}</small> : null}</dd></div>
-                <div><dt>Permissions</dt><dd>{permission.label}<small>{permission.detail}</small></dd></div>
-                {detail.allowedTools?.length ? <div><dt>Allowed tools</dt><dd>{detail.allowedTools.join(", ")}<small>The only tools it may use.</small></dd></div> : null}
-                {detail.disallowedTools?.length ? <div><dt>Blocked tools</dt><dd>{detail.disallowedTools.join(", ")}</dd></div> : null}
-                <div><dt>Setup</dt><dd>{detail.setupInstructions ? "Needs a one-time setup" : "None"}{detail.setupInstructions ? <small>Runs once on your machine, the first time you open this bot, and can ask you for what it needs.</small> : null}</dd></div>
+                <div><dt>{tr("marketplace.agent")}</dt><dd>{AGENT_LABELS[detail.agent]}{detail.model ? <small>{detail.model}</small> : null}</dd></div>
+                <div><dt>{tr("marketplace.permissions")}</dt><dd>{permission.label}<small>{permission.detail}</small></dd></div>
+                {detail.allowedTools?.length ? <div><dt>{tr("marketplace.allowedTools")}</dt><dd>{detail.allowedTools.join(", ")}<small>{tr("marketplace.onlyTools")}</small></dd></div> : null}
+                {detail.disallowedTools?.length ? <div><dt>{tr("marketplace.blockedTools")}</dt><dd>{detail.disallowedTools.join(", ")}</dd></div> : null}
+                <div><dt>{tr("marketplace.setup")}</dt><dd>{detail.setupInstructions ? tr("marketplace.setupNeeded") : tr("marketplace.noSetup")}{detail.setupInstructions ? <small>{tr("marketplace.setupDetails")}</small> : null}</dd></div>
               </dl>
             </section>
 
             <section className="bot-details-section bot-details-text" aria-labelledby="bot-instructions-heading">
               <details className="bot-details-disclosure" data-testid="bot-instructions">
-                <summary><h3 id="bot-instructions-heading">Instructions</h3><span>Read the standing job this bot runs under, word for word.</span></summary>
+                <summary><h3 id="bot-instructions-heading">{tr("marketplace.instructions")}</h3><span>{tr("marketplace.instructionsDetails")}</span></summary>
                 <div className="bot-details-prose">{detail.instructions}</div>
               </details>
             </section>
@@ -284,28 +284,28 @@ export default function MarketplaceBotDetails({ bot, open, onClose }: {
             {detail.setupInstructions && (
               <section className="bot-details-section bot-details-text" aria-labelledby="bot-setup-heading">
                 <details className="bot-details-disclosure" data-testid="bot-setup">
-                  <summary><h3 id="bot-setup-heading">Setup steps</h3><span>What it prepares on your machine before its first job.</span></summary>
+                  <summary><h3 id="bot-setup-heading">{tr("marketplace.setupSteps")}</h3><span>{tr("marketplace.setupStepsDetails")}</span></summary>
                   <div className="bot-details-prose">{detail.setupInstructions}</div>
                 </details>
               </section>
             )}
 
             <section className="bot-details-section bot-details-safety" aria-labelledby="bot-safety-heading">
-              <h3 id="bot-safety-heading">Install with confidence</h3>
+              <h3 id="bot-safety-heading">{tr("marketplace.installConfidence")}</h3>
               <ul>
-                <li><AnimatedActionIcon icon={LaptopIcon} size={17} aria-hidden="true" /><div><strong>At home on your computer</strong><p>Your bot’s setup is saved locally.</p></div></li>
-                <li><AnimatedActionIcon icon={PlayIcon} size={17} aria-hidden="true" /><div><strong>Starts when you’re ready</strong><p>Installing won’t run tasks or upload project files.</p></div></li>
-                <li><AnimatedActionIcon icon={ShieldCheckIcon} size={17} aria-hidden="true" /><div><strong>Permission checks built in</strong><p>New installs start with approvals enabled.</p></div></li>
-                <li><AnimatedActionIcon icon={SlidersHorizontalIcon} size={17} aria-hidden="true" /><div><strong>Always yours to manage</strong><p>Change its settings or remove it anytime.</p></div></li>
+                <li><AnimatedActionIcon icon={LaptopIcon} size={17} aria-hidden="true" /><div><strong>{tr("marketplace.atHome")}</strong><p>{tr("marketplace.localSetup")}</p></div></li>
+                <li><AnimatedActionIcon icon={PlayIcon} size={17} aria-hidden="true" /><div><strong>{tr("marketplace.startsWhenReady")}</strong><p>{tr("marketplace.noTaskRuns")}</p></div></li>
+                <li><AnimatedActionIcon icon={ShieldCheckIcon} size={17} aria-hidden="true" /><div><strong>{tr("marketplace.permissionChecks")}</strong><p>{tr("marketplace.approvalsEnabled")}</p></div></li>
+                <li><AnimatedActionIcon icon={SlidersHorizontalIcon} size={17} aria-hidden="true" /><div><strong>{tr("marketplace.manageAnytime")}</strong><p>{tr("marketplace.changeOrRemove")}</p></div></li>
               </ul>
-              <p className="bot-details-provider-note">When you chat, your chosen AI provider processes your prompts and relevant task context.</p>
+              <p className="bot-details-provider-note">{tr("marketplace.providerNote")}</p>
             </section>
             <section className="bot-details-section bot-details-example">
-              <h3>Start with a simple ask</h3>
+              <h3>{tr("marketplace.simpleAsk")}</h3>
               <p>“{detail.examplePrompt}”</p>
               <div className="bot-details-example-footer">
-                <span className="bot-details-copy-status" role="status">{copyError ? "Select the prompt to copy it." : copied ? "Copied to clipboard" : "Example prompt"}</span>
-                <button type="button" onClick={copyPrompt} aria-label={copied ? "Prompt copied" : "Copy prompt"}>{copied ? <AnimatedActionIcon icon={CheckIcon} size={14} aria-hidden="true" /> : <AnimatedActionIcon icon={CopyIcon} size={14} aria-hidden="true" />}<span>{copied ? "Copied" : "Copy prompt"}</span></button>
+                <span className="bot-details-copy-status" role="status" aria-live="polite">{copyError ? tr("marketplace.copySelect") : copied ? tr("marketplace.copiedClipboard") : tr("marketplace.examplePrompt")}</span>
+                <button type="button" onClick={copyPrompt} aria-label={copied ? tr("marketplace.promptCopied") : tr("marketplace.copyPrompt")}>{copied ? <AnimatedActionIcon icon={CheckIcon} size={14} aria-hidden="true" /> : <AnimatedActionIcon icon={CopyIcon} size={14} aria-hidden="true" />}<span>{copied ? t(locale, "queue.copied") : tr("marketplace.copyPrompt")}</span></button>
               </div>
             </section>
           </>}

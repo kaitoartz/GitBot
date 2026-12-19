@@ -157,6 +157,16 @@ curl -s http://127.0.0.1:3000/health
 
 Debe responder `{"status":"ok",...}`. Si un turno de OpenCode falla por proveedor, revisa que `OPENROUTER_API_KEY` o `ANTHROPIC_API_KEY` esté en `~/gitbot-cloud.env` y que el bot use un `model` en formato `provider/model`.
 
+### 4.1 Memoria y carga en la VM 2c/4GB (GIT-245)
+
+Perfil medido con `node scripts/bench-memory.mjs` (data dir temporal, sin red): el server queda estable en ~75 MB RSS base y ~15 MB de heap tras 2000 lecturas de `/bots` + `/threads`; el pico de heapTotal (~80 MB) es un high-water mark de V8, no un leak. Aun así conviene acotar el proceso y el contenedor:
+
+- **Node heap cap:** `NODE_OPTIONS=--max-old-space-size=1024` en el env del contenedor (mitad de la RAM, deja aire al SO y a `opencode serve` por usuario). Sin esto V8 puede crecer hasta ~2 GB antes de comprimir.
+- **Docker:** `docker run --memory=2g --memory-swap=3g --cpus=1.5 ... gitbot-cloud` (o `deploy.resources` en compose). El swap de 1 GB absorbe picos sin matar el proceso; 2 GB de límite dejan ~2 GB para `opencode serve` (uno por usuario cloud, ver GIT-230 para el sandbox Docker por usuario).
+- **Swap:** si la VM no tiene, `sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile` (persistir en `/etc/fstab`).
+- **Health:** `curl -s http://127.0.0.1:3000/health` cada 30 s (ya es el `HEALTHCHECK` de la imagen) y `docker stats gitbot-cloud` para vigilar RSS. No hay endpoint nuevo: `/health` y `/runs` ya alcanzan para saber si el server y los turnos están vivos.
+- **Cotas del server (env opcionales, defaults seguros):** `GITBOT_SESSIONS_MAX` (200) corta sesiones terminadas viejas; `GITBOT_SESSION_IDLE_MS` (15 min) desaloja una sesión terminada tras ese tiempo. `opencode serve` de cada usuario tiene su propio `XDG_DATA_HOME` en `/data/gitbot/users/<gh_id>/opencode-v1-data`, así que su SQLite no se mezcla ni crece dentro del proceso Node.
+
 ## 5. Configurar el Named Cloudflare Tunnel
 
 En el dashboard de Cloudflare (**Zero Trust → Networks → Tunnels**):
