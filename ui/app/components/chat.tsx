@@ -3290,49 +3290,72 @@ export default function Chat({
             >
               <AnimatedActionIcon icon={notifyMuted ? BellOffIcon : BellIcon} size={16} />
             </Button>
-            {routingGroup && (
-              <div className="composer-routing">
-                <Button
-                  ref={routingButtonRef}
-                  type="button"
-                  className={`composer-routing-badge${activeMenu === "routing" ? " is-active" : ""}`}
-                  onClick={() => setActiveMenu((menu) => menu === "routing" ? null : "routing")}
-                  title={`${routingGroup.name} · ${activeModel} (${formatShortcut("openModelPicker")})`}
-                  aria-label={`${tr("chat.model")}: ${activeModel?.split("/").pop()}`}
-                  aria-expanded={activeMenu === "routing"}
-                  aria-haspopup="menu"
-                  aria-controls="chat-routing-menu"
-                >
-                  <span className="composer-routing-icon" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", opacity: 0.9 }}>
-                    {providerIcon(activeModel ?? "", 14)}
-                  </span>
-                  <span className="composer-routing-model">
-                    {activeModel?.split("/").pop()}
-                  </span>
-                  <b>
-                    {safeRoutingIndex + 1}/{routingGroup.models.length}
-                  </b>
-                  <AnimatedActionIcon icon={ChevronDownIcon} size={12} aria-hidden="true" />
-                </Button>
-                {activeMenu === "routing" && <>
-                  <ModelPickerPopover
-                    models={routingGroup.models.map((m, i) => ({ id: m, label: m.split("/").pop() ?? m }))}
-                    value={activeModel ?? ""}
-                    open={activeMenu === "routing"}
-                    onClose={() => setActiveMenu(null)}
-                    onSelect={(id) => {
-                      const idx = routingGroup.models.indexOf(id);
-                      if (idx !== -1) {
-                        chooseRouting(idx);
-                        setActiveMenu(null);
-                        routingButtonRef.current?.focus();
-                      }
-                    }}
-                  />
-                  <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label={tr("chat.closeModelMenu")} tabIndex={-1} />
-                </>}
-              </div>
-            )}
+            <div className="composer-routing">
+              {(() => {
+                const hasRoutingModels = Boolean(routingGroup && routingGroup.models.length > 0);
+                const modelLabel = hasRoutingModels
+                  ? activeModel?.split("/").pop() ?? ""
+                  : activeModel && !activeModel.startsWith("group:")
+                    ? activeModel.split("/").pop() ?? activeModel
+                    : "Sin modelos asignados";
+                const badgeTitle = hasRoutingModels
+                  ? `${routingGroup!.name} · ${activeModel} (${formatShortcut("openModelPicker")})`
+                  : activeModel && !activeModel.startsWith("group:")
+                    ? `${activeModel} (${formatShortcut("openModelPicker")})`
+                    : "Sin modelos asignados en el grupo de routing";
+                return (
+                  <>
+                    <Button
+                      ref={routingButtonRef}
+                      type="button"
+                      className={`composer-routing-badge${activeMenu === "routing" ? " is-active" : ""}`}
+                      onClick={() => {
+                        if (!hasRoutingModels) return;
+                        setActiveMenu((menu) => menu === "routing" ? null : "routing");
+                      }}
+                      disabled={!hasRoutingModels}
+                      title={badgeTitle}
+                      aria-label={`${tr("chat.model")}: ${modelLabel}`}
+                      aria-expanded={hasRoutingModels ? activeMenu === "routing" : false}
+                      aria-haspopup={hasRoutingModels ? "menu" : undefined}
+                      aria-controls={hasRoutingModels ? "chat-routing-menu" : undefined}
+                    >
+                      <span className="composer-routing-icon" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", opacity: 0.9 }}>
+                        {providerIcon(activeModel && !activeModel.startsWith("group:") ? activeModel : "", 14)}
+                      </span>
+                      <span className="composer-routing-model">
+                        {modelLabel}
+                      </span>
+                      {hasRoutingModels && (
+                        <b>
+                          {safeRoutingIndex + 1}/{routingGroup!.models.length}
+                        </b>
+                      )}
+                      {hasRoutingModels && (
+                        <AnimatedActionIcon icon={ChevronDownIcon} size={12} aria-hidden="true" />
+                      )}
+                    </Button>
+                    {hasRoutingModels && activeMenu === "routing" && <>
+                      <ModelPickerPopover
+                        models={routingGroup!.models.map((m) => ({ id: m, label: m.split("/").pop() ?? m }))}
+                        value={activeModel ?? ""}
+                        open={activeMenu === "routing"}
+                        onClose={() => setActiveMenu(null)}
+                        onSelect={(id) => {
+                          const idx = routingGroup!.models.indexOf(id);
+                          if (idx !== -1) {
+                            chooseRouting(idx);
+                            setActiveMenu(null);
+                            routingButtonRef.current?.focus();
+                          }
+                        }}
+                      />
+                      <Button type="button" className="menu-scrim" onClick={() => setActiveMenu(null)} aria-label={tr("chat.closeModelMenu")} tabIndex={-1} />
+                    </>}
+                  </>
+                );
+              })()}
+            </div>
             <div className="composer-permissions">
               <Button
                 ref={permissionButtonRef}

@@ -5255,6 +5255,8 @@ button.file-chip:hover {
   gap: var(--space-1);
   margin-bottom: var(--space-5);
   border-bottom: 1px solid var(--border);
+  background: transparent;
+  border-radius: 0;
 }
 
 .form-tab {
