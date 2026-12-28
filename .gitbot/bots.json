@@ -15,7 +15,8 @@
     ],
     "temperature": 0.3,
     "createdAt": "2026-12-16T01:12:13.066Z",
-    "updatedAt": "2026-12-18T02:09:52.614Z"
+    "updatedAt": "2026-12-18T02:09:52.614Z",
+    "model": "group:d5ca0d87-63b1-4bce-a841-5dafa836d8d6"
   },
   {
     "id": "2e621609-5f9c-4c61-8ea2-bc08ba0454b0",
@@ -36,7 +37,8 @@
     ],
     "temperature": 0.4,
     "createdAt": "2026-12-16T01:12:13.081Z",
-    "updatedAt": "2026-12-18T02:09:52.718Z"
+    "updatedAt": "2026-12-18T02:09:52.718Z",
+    "model": "group:a23dd2fc-c169-48e6-922c-cc88060a6747"
   },
   {
     "id": "f0a0a6fd-09ad-4c9d-b808-d48544730b62",
@@ -58,7 +60,8 @@
     ],
     "temperature": 0.3,
     "createdAt": "2026-12-16T01:12:13.100Z",
-    "updatedAt": "2026-12-19T22:47:44.818Z"
+    "updatedAt": "2026-12-19T22:47:44.818Z",
+    "model": "group:e72a8708-4c3f-4e2a-b8bd-9f52cfc31177"
   },
   {
     "id": "75a1c74e-900d-4752-b486-a9f48e5371b8",
@@ -78,7 +81,8 @@
     ],
     "temperature": 0.3,
     "createdAt": "2026-12-16T01:12:13.120Z",
-    "updatedAt": "2026-12-19T21:52:10.072Z"
+    "updatedAt": "2026-12-19T21:52:10.072Z",
+    "model": "group:8b7df63e-b6ff-4a64-99d6-0cf53183d0ef"
   },
   {
     "id": "d2a8ec5c-51a2-476d-9bd3-8825623bd11c",
@@ -99,7 +103,8 @@
     ],
     "temperature": 0.4,
     "createdAt": "2026-12-16T01:12:13.140Z",
-    "updatedAt": "2026-12-18T07:04:51.485Z"
+    "updatedAt": "2026-12-18T07:04:51.485Z",
+    "model": "group:22e9a00a-3550-4e82-bae5-27a99827072e"
   },
   {
     "id": "0714f207-68da-4f07-a96a-08dc3e96e9dd",
@@ -120,7 +125,8 @@
     ],
     "temperature": 0.5,
     "createdAt": "2026-12-16T01:12:13.165Z",
-    "updatedAt": "2026-12-18T02:09:52.811Z"
+    "updatedAt": "2026-12-18T02:09:52.811Z",
+    "model": "group:7a6f0599-2f43-4f88-ac11-35f53583140f"
   },
   {
     "id": "a5f80f4b-1802-4f77-b0d1-108fc925dc43",
@@ -140,7 +146,8 @@
     ],
     "temperature": 0.2,
     "createdAt": "2026-12-16T01:12:13.189Z",
-    "updatedAt": "2026-12-18T02:09:52.831Z"
+    "updatedAt": "2026-12-18T02:09:52.831Z",
+    "model": "group:3a219e29-129c-40a7-9891-b99008234c74"
   },
   {
     "id": "09640581-aef1-4446-b1dd-ccce2e35a6e8",
@@ -158,6 +165,7 @@
     ],
     "temperature": 0.3,
     "createdAt": "2026-12-16T01:12:13.213Z",
-    "updatedAt": "2026-12-18T02:09:52.853Z"
+    "updatedAt": "2026-12-18T02:09:52.853Z",
+    "model": "group:8b7df63e-b6ff-4a64-99d6-0cf53183d0ef"
   }
 ]

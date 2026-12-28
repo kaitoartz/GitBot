@@ -182,31 +182,29 @@ const GITIGNORE_FILE = join(DATA_DIR, ".gitignore");
 // Split portable (in Git) vs machine-local (ignored): see CLOUD-MASTERPLAN §4.
 const LOCAL_IGNORES = [
   "threads.json",
-  "routing-groups.json",
   "routing-ledger.json",
   "server.lock",
   "opencode-v1-data/",
   "models.local.json",
   "keys.enc",
+  "users/",
   "magpie-probe.json",
   "magpie-models.json",
   "MAGPIE-MODELS.md",
   "mcp.json",
-  // `skills/` is NOT here: when the data dir is the project's .gitbot, that
-  // folder is the PORTABLE root (.gitbot/skills/) and must live in Git (§4,
-  // GIT-SKILLS-8). It is only ignored in the machine-local mirror case, below.
+  // `skills/` and `routing-groups.json` are NOT here: they are portable and live in Git.
 ];
 
 /** Machine-local fields of a Bot. They never ride in bots.json; they live in models.local.json. */
-type LocalBotFields = Pick<Bot, "model" | "repoPath" | "setupStatus" | "setupThreadId">;
+type LocalBotFields = Pick<Bot, "repoPath" | "setupStatus" | "setupThreadId">;
 interface ModelsLocal {
   defaultModel?: string;
-  bots: Record<string, Partial<LocalBotFields>>;
+  bots: Record<string, Partial<LocalBotFields & Pick<Bot, "model">>>;
 }
 
 function localFields(bot: Partial<LocalBotFields>): Partial<LocalBotFields> {
   const out: Partial<LocalBotFields> = {};
-  for (const k of ["model", "repoPath", "setupStatus", "setupThreadId"] as const) {
+  for (const k of ["repoPath", "setupStatus", "setupThreadId"] as const) {
     if (bot[k] !== undefined) (out as any)[k] = bot[k];
   }
   return out;
@@ -264,7 +262,7 @@ function writeModelsLocal(local: ModelsLocal): void {
 /** bots.json on disk keeps only portable fields; local ones are stripped before writing. */
 function writeBots(bots: Bot[]): void {
   const portable = bots.map((b) => {
-    const { model: _m, repoPath: _r, setupStatus: _s, setupThreadId: _t, ...rest } = b;
+    const { repoPath: _r, setupStatus: _s, setupThreadId: _t, ...rest } = b;
     return rest;
   });
   writeCollection(BOTS_FILE, portable);
@@ -278,7 +276,7 @@ function writeBots(bots: Bot[]): void {
 function loadBots(withLocal = true): Bot[] {
   const raw = readCollection<Bot>(BOTS_FILE);
   if (!withLocal) return raw.map((b) => {
-    const { model: _m, repoPath: _r, setupStatus: _s, setupThreadId: _t, ...rest } = b;
+    const { repoPath: _r, setupStatus: _s, setupThreadId: _t, ...rest } = b;
     return rest as Bot;
   });
   const local = readModelsLocal();
@@ -401,6 +399,7 @@ export function createBot(input: NewBot): Bot {
     emoji: input.emoji ?? "🤖",
     instructions: input.instructions ?? "",
     agent: input.agent,
+    model: input.model,
     setupInstructions: input.setupInstructions,
     permissionMode: input.permissionMode ?? "ask-permissions",
     allowedTools: input.allowedTools,
@@ -452,11 +451,12 @@ export function updateBot(id: string, patch: Partial<Bot>): Bot | undefined {
   // the patch clears it.
   const local = readModelsLocal();
   const legacy = readCollection<Bot>(BOTS_FILE).find((b) => b.id === id) ?? ({} as Partial<Bot>);
-  const entry: Partial<LocalBotFields> = {
+  const entry: Partial<LocalBotFields & Pick<Bot, "model">> = {
     ...localFields(legacy),
     ...(local.bots[id] ?? {}),
   };
-  for (const k of ["model", "repoPath", "setupStatus", "setupThreadId"] as const) {
+  if ("model" in rest) delete entry.model;
+  for (const k of ["repoPath", "setupStatus", "setupThreadId"] as const) {
     if (k in rest) {
       if ((rest as any)[k] === undefined) delete entry[k];
       else (entry as any)[k] = (rest as any)[k];
@@ -471,7 +471,7 @@ export function updateBot(id: string, patch: Partial<Bot>): Bot | undefined {
   writeModelsLocal(local);
 
   // bots.json keeps only the portable fields.
-  const { model: _m, repoPath: _r, setupStatus: _s, setupThreadId: _t, ...portable } = merged;
+  const { repoPath: _r, setupStatus: _s, setupThreadId: _t, ...portable } = merged;
   bots[idx] = portable as any as Bot;
   writeBots(bots);
 
