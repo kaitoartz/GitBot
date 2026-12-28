@@ -676,7 +676,7 @@ export default function RoutingGroupEditor({
                         addRef(ref);
                         setFilter("");
                       }}
-                      placeholder="Search the live catalog, or type provider/model"
+                      placeholder={tr("routing.searchCatalog")}
                       ariaLabel={tr("routing.addModelToGroup")}
                     />
                     <button

@@ -90,7 +90,7 @@ import { StoppedRun } from "./chat-ui/stopped-run";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { t, useLocale, type MessageKey } from "../lib/locale";
+import { getLocale, t, useLocale, type MessageKey } from "../lib/locale";
 
 // Ordered segments: text and tool calls interleave exactly as they
 // arrived, so a turn reads text → tool → text → tool instead of all
@@ -530,7 +530,7 @@ function ChatSkeleton({ label: _label }: { label: string }) {
 
 function ConversationEmptySkeleton({ withButton = false }: { withButton?: boolean }) {
   return (
-    <div className="skel conversation-empty conversation-empty-skel" role="status" aria-label="Loading conversation">
+    <div className="skel conversation-empty conversation-empty-skel" role="status" aria-label={t(getLocale(), "chat.loadingConversation")}>
       <i className="conversation-empty-skel-mascot" aria-hidden="true" />
       <div className="conversation-empty-skel-copy" aria-hidden="true">
         <i className="conversation-empty-skel-title" />

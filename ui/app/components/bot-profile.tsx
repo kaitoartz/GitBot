@@ -188,7 +188,7 @@ export default function BotProfile({
         </div>
       ) : (
         <>
-          <div className="profile-stats" aria-label="Activity totals">
+          <div className="profile-stats" aria-label={t(locale, "profile.activityTotals")}>
             <div>
               <b>{chat.length}</b>
               <span>{chat.length === 1 ? t(locale, "shell.thread") : t(locale, "shell.threads")}</span>
@@ -202,7 +202,7 @@ export default function BotProfile({
               <span>{t(locale, "botProfile.active")}</span>
             </div>
           </div>
-          <div className="profile-contrib" role="img" aria-label="Bot activity over the past year">
+          <div className="profile-contrib" role="img" aria-label={t(locale, "profile.activityYear")}>
             {weeks!.map((col, w) => (
               <span key={w} className="contrib-col">
                 {col.map((cell, d) =>

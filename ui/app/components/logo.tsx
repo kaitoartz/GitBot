@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { interpolate } from "flubber";
 import { EXPRESSION_ART, type Pupil } from "./mascot-art";
+import { getLocale, t } from "../lib/locale";
 
 // GitBot logo, traced from Design/GitBot Logo.svg (full lockup) and
 // Design/GitBot LogoMark.svg (mark only). Dropped: the red annotation path
@@ -271,7 +272,7 @@ export function LogoMark({ height = 40 }: { height?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Gamagitos mascot"
+      aria-label={t(getLocale(), "logo.mascot")}
       className="logo-mark"
     >
       {/* Depth shading (same filter as the mascots): top light, bottom
